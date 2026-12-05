@@ -2727,7 +2727,9 @@ function _progVigentePac(pacNombre){
   // tenga la fecha más reciente.
   const ultimaFechaPorPrograma={};
   (DB.sesiones||[]).forEach(function(s){
-    if(s.pacId!==pacNombre||s.tipo!=='paquete'||!(s._sb&&s._sb.programa_id))return;
+    // Igual que en _paqInfoPac: un servicio (Informe, Evaluación...) no usa
+    // tipo==='paquete' pero sí trae programa_id - basta con eso.
+    if(s.pacId!==pacNombre||!(s._sb&&s._sb.programa_id))return;
     const pid=s._sb.programa_id;
     if(!ultimaFechaPorPrograma[pid]||s.fecha>ultimaFechaPorPrograma[pid])ultimaFechaPorPrograma[pid]=s.fecha;
   });
@@ -2744,7 +2746,10 @@ function _paqInfoPac(pac){
   // a las del paquete nuevo.
   const progActual=_progVigentePac(pac.nombre);
   const ses=DB.sesiones.filter(function(s){
-    if(!(s.tipo==='paquete'&&s.totalPaq))return false;
+    // Igual que en sesPaqHist (historial clínico): los "servicios" con
+    // varias sesiones (Informe, Evaluación...) no usan tipo==='paquete'
+    // pero sí tienen programa_id - deben contar igual para el progreso.
+    if(!((s.tipo==='paquete'||(s._sb&&s._sb.programa_id))&&s.totalPaq))return false;
     if(progActual)return s._sb&&s._sb.programa_id===progActual.id;
     return s.pacId===pac.nombre;
   });
@@ -8707,7 +8712,14 @@ async function renderHistorial(){
   // solo una vez, en su fecha nueva.
   const _progVigHist=_progVigentePac(pac2.nombre);
   const sesPaqHist=sesPac.filter(function(s){
-    if(!(s.tipo==='paquete'&&s.estado!=='reprogramado'))return false;
+    // Los "servicios" con varias sesiones (Informe, Evaluación...) guardan
+    // su propio tipo real en vez de "paquete" (ver _ag_guardarPaquete),
+    // pero igual pertenecen a un programa_id y deben contar aquí - antes
+    // este filtro solo aceptaba tipo==='paquete' exacto, así que un
+    // paquete de "Informe psicológico clínico" totalmente asistido
+    // terminaba mostrando "1 Asistida" en vez de las reales (caso Anthony
+    // Luyo Trujillo: 6/6 asistidas en la base, "1 Asistida" en pantalla).
+    if(!((s.tipo==='paquete'||(s._sb&&s._sb.programa_id))&&s.estado!=='reprogramado'))return false;
     if(_progVigHist)return s._sb&&s._sb.programa_id===_progVigHist.id;
     return true;
   });
