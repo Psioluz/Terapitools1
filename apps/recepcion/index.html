@@ -5414,6 +5414,17 @@ async function guardarPaqueteFlujo(){
       const restante=Math.max(0,totalSesiones-yaAsignadas);
       const objetivo=modo==='unica'?filas.length:restante;
       const sim=simularCalendarioPaquete(filas,fechaInicio,objetivo);
+      // Bloquear ANTES de escribir nada en programa_terapias/sesiones: antes
+      // esta validación corría después de ya haber guardado todo, como un
+      // showToast de solo advertencia que no frenaba el guardado - así se
+      // colaban sesiones de más en paquetes ya completos (pasó con Enzo
+      // Aquino y Alain Estrada: paquetes de 16/8 terminando con 17/9
+      // sesiones reales). Ahora si se pasaría del total contratado, se
+      // corta aquí y no se crea ni modifica nada.
+      if(yaAsignadas+sim.eventos.length>totalSesiones){
+        showToast('⚠️ Este paquete tiene '+totalSesiones+' sesiones contratadas y ya tiene '+yaAsignadas+' asignadas - no se puede agregar '+sim.eventos.length+' más. Elimina o reprograma una sesión futura antes de continuar.','error');
+        return;
+      }
       const combos=_agConsolidarCombos(sim.porFila);
       const ptIdPorFila=new Array(filas.length);
       const ptExistentes=progRow.programa_terapias||[];
@@ -5435,9 +5446,6 @@ async function guardarPaqueteFlujo(){
           ptId=ptRows&&ptRows[0]&&ptRows[0].id;
         }
         c.filaIdxs.forEach(function(i){ptIdPorFila[i]=ptId;});
-      }
-      if(yaAsignadas+sim.eventos.length>totalSesiones){
-        showToast('⚠️ Este paquete tiene '+totalSesiones+' sesiones contratadas y ahora quedarían '+(yaAsignadas+sim.eventos.length)+' asignadas. Elimina o reprograma una sesión futura para que no se pase del total.','error');
       }
       // El "saldo por cobrar" solo debe salir en la agenda/alertas UNA vez por
       // cuota, no en cada sesión del paquete. La cuota 1 es el adelanto que
