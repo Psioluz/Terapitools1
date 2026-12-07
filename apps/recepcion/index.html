@@ -2704,7 +2704,7 @@ function _progVigentePac(pacNombre){
   
   const ultimaFechaPorPrograma={};
   (DB.sesiones||[]).forEach(function(s){
-    if(s.pacId!==pacNombre||s.tipo!=='paquete'||!(s._sb&&s._sb.programa_id))return;
+    if(s.pacId!==pacNombre||!(s._sb&&s._sb.programa_id))return;
     const pid=s._sb.programa_id;
     if(!ultimaFechaPorPrograma[pid]||s.fecha>ultimaFechaPorPrograma[pid])ultimaFechaPorPrograma[pid]=s.fecha;
   });
@@ -2721,7 +2721,7 @@ function _paqInfoPac(pac){
   
   const progActual=_progVigentePac(pac.nombre);
   const ses=DB.sesiones.filter(function(s){
-    if(!(s.tipo==='paquete'&&s.totalPaq))return false;
+    if(!((s.tipo==='paquete'||(s._sb&&s._sb.programa_id))&&s.totalPaq))return false;
     if(progActual)return s._sb&&s._sb.programa_id===progActual.id;
     return s.pacId===pac.nombre;
   });
@@ -5391,15 +5391,15 @@ async function guardarPaqueteFlujo(){
       const restante=Math.max(0,totalSesiones-yaAsignadas);
       const objetivo=modo==='unica'?filas.length:restante;
       const sim=simularCalendarioPaquete(filas,fechaInicio,objetivo);
+      if(yaAsignadas+sim.eventos.length>totalSesiones){
+        showToast('⚠️ Este paquete tiene '+totalSesiones+' sesiones contratadas y ya tiene '+yaAsignadas+' asignadas - no se puede agregar '+sim.eventos.length+' más. Elimina o reprograma una sesión futura antes de continuar.','error');
+        return;
+      }
       const combos=_agConsolidarCombos(sim.porFila);
       const ptIdPorFila=new Array(filas.length);
       const ptExistentes=progRow.programa_terapias||[];
       for(const key in combos){
         const c=combos[key];
-        
-        
-        
-        
         const ptPrevio=ptExistentes.find(function(pt){return pt.terapia===c.terapia&&pt.psicologa===c.psicologaNombre;});
         let ptId;
         if(ptPrevio){
@@ -5413,10 +5413,7 @@ async function guardarPaqueteFlujo(){
         }
         c.filaIdxs.forEach(function(i){ptIdPorFila[i]=ptId;});
       }
-      if(yaAsignadas+sim.eventos.length>totalSesiones){
-        showToast('⚠️ Este paquete tiene '+totalSesiones+' sesiones contratadas y ahora quedarían '+(yaAsignadas+sim.eventos.length)+' asignadas. Elimina o reprograma una sesión futura para que no se pase del total.','error');
-      }
-      
+
       
       
       
@@ -8676,7 +8673,7 @@ async function renderHistorial(){
   
   const _progVigHist=_progVigentePac(pac2.nombre);
   const sesPaqHist=sesPac.filter(function(s){
-    if(!(s.tipo==='paquete'&&s.estado!=='reprogramado'))return false;
+    if(!((s.tipo==='paquete'||(s._sb&&s._sb.programa_id))&&s.estado!=='reprogramado'))return false;
     if(_progVigHist)return s._sb&&s._sb.programa_id===_progVigHist.id;
     return true;
   });

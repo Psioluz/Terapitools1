@@ -77,6 +77,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
 .page{display:none!important}.page.active{display:block!important}
 
 #tChat.page.active{display:flex!important}
+#tAsistente.page.active{display:flex!important}
 
 #chatSedeSelGer option{color:#111;background:#fff}
 
@@ -428,7 +429,7 @@ select.fsel{
     <div class="ger-nav-item" id="gnav-tPagos" onclick="goTab('tPagos',this);if(typeof renderCalendarioPagos==='function')renderCalendarioPagos('calendarioPagosContainer');if(typeof renderPagosRecurrentesLista==='function')renderPagosRecurrentesLista()">📅 Calendario</div>
     <div class="ger-nav-item" id="gnav-tCumple" onclick="goTab('tCumple',this);if(typeof renderCumple==='function')renderCumple('listCumple2')">🎂 Cumpleaños</div>
     <div class="ger-nav-item" id="gnav-tChat" onclick="goTab('tChat',this);abrirChatGer()">💬 Chat <span id="chatBadgeGer" style="display:none;background:#e91e8c;color:#fff;border-radius:10px;font-size:9px;padding:1px 5px;font-weight:800;margin-left:4px"></span></div>
-    <div class="ger-nav-item" id="gnav-tWhatsappBot" onclick="goTab('tWhatsappBot',this);cargarConversacionesWAGer()">🤖 WhatsApp Bot</div>
+    <div class="ger-nav-item" id="gnav-tAsistente" onclick="goTab('tAsistente',this);abrirAsistenteGer()">🧠 Asistente</div>
   </div>
   <div style="padding:12px 16px;border-top:1px solid rgba(255,255,255,.1)">
     <label for="inputFotoGer" style="display:block;cursor:pointer;text-align:center;margin-bottom:8px">
@@ -633,18 +634,6 @@ select.fsel{
   <div id="accPsicologas"></div>
   <div id="accRecepcion" style="margin-top:14px"></div>
   <div id="accGerencia" style="margin-top:14px"></div>
-</div>
-<div class="page" id="tWhatsappBot" style="display:flex;flex-direction:column;height:calc(100vh - 64px)">
-  <div style="padding:12px 16px;background:linear-gradient(135deg,#3d0c28,#ad1457);color:#fff;flex-shrink:0;display:flex;justify-content:space-between;align-items:center">
-    <div style="font-weight:800;font-size:14px">🤖 Conversaciones del bot de WhatsApp</div>
-    <button onclick="cargarConversacionesWAGer()" style="background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer">Actualizar</button>
-  </div>
-  <div style="flex:1;display:flex;overflow:hidden">
-    <div id="waListaConvGer" style="width:280px;flex-shrink:0;border-right:1px solid #e2e8f0;overflow-y:auto;background:#fff">Cargando…</div>
-    <div id="waHiloMensajesGer" style="flex:1;overflow-y:auto;padding:14px;background:#f0f2f5">
-      <div style="text-align:center;color:#94a3b8;padding:40px 10px">Selecciona una conversación de la izquierda</div>
-    </div>
-  </div>
 </div>
 <div class="page" id="tSedes">
 
@@ -1039,8 +1028,19 @@ async function eliminarPagoRecurrente(id){
     </div>
   </div>
 
+  <div class="page" id="tAsistente" style="display:flex;flex-direction:column;height:calc(100vh - 64px)">
+    <div style="padding:12px 16px;background:linear-gradient(135deg,#3d0c28,#ad1457);color:#fff;flex-shrink:0">
+      <div style="font-weight:800;font-size:14px">🧠 Asistente de Gerencia</div>
+      <div style="font-size:10px;opacity:.8;margin-top:4px">Pídele que revise o corrija sesiones, pagos y paquetes - verifica pagos antes de borrar y pregunta cuando algo no está claro. No atiende clientes ni agenda citas nuevas.</div>
+    </div>
+    <div id="asistMensajesGer" style="flex:1;overflow-y:auto;padding:14px;background:#f8f0f5;-webkit-overflow-scrolling:touch"></div>
+    <div style="padding:10px 12px;border-top:1px solid var(--border);background:#fff;display:flex;gap:8px;align-items:flex-end;flex-shrink:0">
+      <textarea id="asistInputGer" placeholder="Escribe tu indicación..." onkeydown="asistKeyDownGer(event)"
+        style="flex:1;padding:10px 14px;border:1.5px solid #f48fb1;border-radius:20px;font-size:13px;outline:none;resize:none;max-height:80px;min-height:40px;background:#fce4ec;color:var(--text);font-family:inherit" rows="1"></textarea>
+      <button id="asistEnviarBtnGer" onclick="asistEnviarGer()" style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#3d0c28,#ad1457);border:none;color:#fff;font-size:20px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center">➤</button>
+    </div>
+  </div>
 
-  
   <div class="page" id="tDocsPsicologas" style="padding:14px">
     <div class="card" style="margin-bottom:14px">
       <div class="ch" style="display:flex;justify-content:space-between;align-items:center">
@@ -4012,6 +4012,73 @@ function chatKeyDownGer(e){
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();enviarMsgGer();}
 }
 
+var _asistMsgs=[];
+var _asistEnCurso=false;
+function abrirAsistenteGer(){
+  if(_asistMsgs.length)return;
+  _asistRenderBienvenida();
+}
+function _asistRenderBienvenida(){
+  var el=document.getElementById('asistMensajesGer');if(!el)return;
+  el.innerHTML='<div style="text-align:center;color:var(--muted);font-size:12px;padding:20px">'+
+    '🧠 Hola, soy el asistente interno de Gerencia.<br>Puedo revisar y corregir sesiones, pagos y paquetes - solo pídemelo como lo harías con un compañero.<br>'+
+    '<span style="font-size:10px;opacity:.8">Ej: "revisa el historial de Juan Pérez", "elimina la sesión de hoy de María López", "¿por qué sale saldo pendiente en el paquete de..."</span></div>';
+}
+function _asistBurbuja(texto,esUsuario){
+  var cls=esUsuario?'background:linear-gradient(135deg,#3d0c28,#ad1457);color:#fff;margin-left:auto':'background:#fff;color:var(--text);border:1px solid var(--border)';
+  return '<div style="max-width:80%;padding:10px 14px;border-radius:14px;margin-bottom:10px;font-size:13px;white-space:pre-wrap;line-height:1.4;'+cls+'">'+
+    String(texto||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div>';
+}
+function _asistAccionesHTML(acciones){
+  if(!acciones||!acciones.length)return'';
+  var items=acciones.map(function(a){
+    var ok=!(a.resultado&&a.resultado.error);
+    return '<div style="font-size:10px;color:'+(ok?'#16a34a':'#dc2626')+';padding:2px 0">'+(ok?'✓':'⚠️')+' '+a.herramienta+'</div>';
+  }).join('');
+  return '<details style="margin:-4px 0 10px;max-width:80%"><summary style="font-size:10px;color:var(--muted);cursor:pointer">Ver qué hizo ('+acciones.length+' acción(es))</summary>'+
+    '<div style="background:#fff8;border:1px dashed var(--border);border-radius:8px;padding:6px 10px;margin-top:4px">'+items+'</div></details>';
+}
+function asistKeyDownGer(e){
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();asistEnviarGer();}
+}
+async function asistEnviarGer(){
+  if(_asistEnCurso)return;
+  var input=document.getElementById('asistInputGer');if(!input)return;
+  var msg=(input.value||'').trim();if(!msg)return;
+  var el=document.getElementById('asistMensajesGer');if(!el)return;
+  if(!_asistMsgs.length)el.innerHTML='';
+  el.innerHTML+=_asistBurbuja(msg,true);
+  input.value='';
+  el.scrollTop=el.scrollHeight;
+  _asistMsgs.push({role:'user',content:msg});
+  _asistEnCurso=true;
+  var btn=document.getElementById('asistEnviarBtnGer');if(btn)btn.disabled=true;
+  var idPensando='pensando-'+Date.now();
+  el.innerHTML+='<div id="'+idPensando+'" style="font-size:12px;color:var(--muted);padding:4px 0">⏳ Pensando...</div>';
+  el.scrollTop=el.scrollHeight;
+  try{
+    var r=await fetch(_ACC_SBU+'/functions/v1/gerencia-asistente',{
+      method:'POST',
+      headers:{apikey:_ACC_KEY,'Authorization':'Bearer '+_ACC_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({email:_gerEmail,messages:_asistMsgs})
+    });
+    var data=await r.json();
+    var pensEl=document.getElementById(idPensando);if(pensEl)pensEl.remove();
+    if(!r.ok||data.error){
+      el.innerHTML+=_asistBurbuja('⚠️ '+(data.error||'Ocurrió un error, intenta de nuevo.'),false);
+      if(r.status===403)_asistMsgs.pop();
+    }else{
+      _asistMsgs.push({role:'assistant',content:data.texto||''});
+      el.innerHTML+=_asistAccionesHTML(data.acciones)+_asistBurbuja(data.texto||'(sin respuesta)',false);
+    }
+  }catch(e){
+    var pensEl2=document.getElementById(idPensando);if(pensEl2)pensEl2.remove();
+    el.innerHTML+=_asistBurbuja('⚠️ No se pudo conectar con el asistente: '+e.message,false);
+  }
+  _asistEnCurso=false;
+  if(btn)btn.disabled=false;
+  el.scrollTop=el.scrollHeight;
+}
 
 async function renderDocsPsicologas(){
   var el=document.getElementById('docsPsContenido');if(!el)return;

@@ -130,6 +130,8 @@ try{
       <div class="nav-item" onclick="showPage('visor',this)">🔍 Visor por Sede</div>
       <div class="nav-item" onclick="showPage('tablas',this)">🗄️ Tablas de Supabase</div>
       <div class="nav-item" onclick="showPage('vaciar',this)">🧼 Vaciar Paciente</div>
+      <div class="nav-item" onclick="showPage('elimpaquete',this)">🗑️ Eliminar Paquete</div>
+      <div class="nav-item" onclick="showPage('revertir',this)">↩️ Revertir Estado Sesión</div>
       <div class="nav-item" onclick="showPage('recalcular',this)">🧮 Recalcular Saldo</div>
       <div class="nav-item" onclick="showPage('auditoria',this)">⚠️ Auditoría</div>
       <div class="nav-item" onclick="showPage('trasladar',this)">🔀 Trasladar Sesiones</div>
@@ -269,7 +271,43 @@ try{
         </div>
       </div>
 
-      
+      <div class="page" id="pg-elimpaquete">
+        <div class="card">
+          <div class="ch"><div class="ct">🗑️ Eliminar Paquete</div></div>
+          <div class="cb">
+            <div class="hint" style="margin-bottom:10px">
+              Borra un paquete puntual de un paciente (sus sesiones y sus filas de terapia) - útil cuando se creó
+              un paquete por error o con datos equivocados y hay que rehacerlo desde cero. Los pagos que tenía
+              vinculados NO se borran: quedan sueltos para volver a vincularlos al paquete nuevo. Por seguridad,
+              solo deja eliminar paquetes donde NINGUNA sesión fue realmente asistida todavía.
+            </div>
+            <div style="position:relative;max-width:420px">
+              <input class="fsel" id="elimPaqBusq" placeholder="Escribe el nombre del paciente…" style="width:100%" oninput="elimPaqBuscarPac()" autocomplete="off">
+              <div id="elimPaqLista" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1.5px solid var(--border);border-radius:8px;max-height:220px;overflow:auto;z-index:20;box-shadow:0 8px 20px rgba(0,0,0,.12)"></div>
+            </div>
+            <div id="elimPaqPreview" style="margin-top:12px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="pg-revertir">
+        <div class="card">
+          <div class="ch"><div class="ct">↩️ Revertir Estado de Sesión</div></div>
+          <div class="cb">
+            <div class="hint" style="margin-bottom:10px">
+              Para cuando se marcó una sesión como "Asistió" o "No asistió" por error y hay que volverla a
+              "Programado" (ej. para poder reprogramarla o corregir la terapia/psicóloga). No borra nada ni
+              toca pagos - solo cambia el estado de la sesión elegida.
+            </div>
+            <div style="position:relative;max-width:420px">
+              <input class="fsel" id="revertBusq" placeholder="Escribe el nombre del paciente…" style="width:100%" oninput="revertBuscarPac()" autocomplete="off">
+              <div id="revertLista" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1.5px solid var(--border);border-radius:8px;max-height:220px;overflow:auto;z-index:20;box-shadow:0 8px 20px rgba(0,0,0,.12)"></div>
+            </div>
+            <div id="revertPreview" style="margin-top:12px"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="page" id="pg-recalcular">
         <div class="card">
           <div class="ch"><div class="ct">🧮 Recalcular Saldo</div></div>
@@ -1502,8 +1540,113 @@ async function vaciarConfirmar(){
   }catch(e){toast('Error al borrar: '+e.message,'error');}
 }
 
+let _elimPaqPac=null;
+async function elimPaqBuscarPac(){
+  const q=(document.getElementById('elimPaqBusq').value||'').trim();
+  _elimPaqPac=null;
+  document.getElementById('elimPaqPreview').innerHTML='';
+  const list=document.getElementById('elimPaqLista');
+  if(q.length<2){list.style.display='none';list.innerHTML='';return;}
+  try{
+    const {data}=await sbGet('pacientes',{select:'id,nombre,sede',nombre:'ilike.*'+q+'*',limit:'8',order:'nombre.asc'});
+    if(!data||!data.length){list.style.display='none';list.innerHTML='';return;}
+    list.innerHTML=data.map(function(p){
+      const nombreEsc=String(p.nombre).replace(/'/g,"\\'");
+      return '<div onclick="elimPaqElegirPac(\''+nombreEsc+'\')" style="padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--border)" '+
+        'onmouseover="this.style.background=\'#f4f6fb\'" onmouseout="this.style.background=\'\'">'+p.nombre+
+        ' <span class="hint">· '+(p.sede||'-')+'</span></div>';
+    }).join('');
+    list.style.display='block';
+  }catch(e){}
+}
+async function elimPaqElegirPac(nombre){
+  _elimPaqPac=nombre;
+  document.getElementById('elimPaqBusq').value=nombre;
+  document.getElementById('elimPaqLista').style.display='none';
+  const prevEl=document.getElementById('elimPaqPreview');
+  prevEl.innerHTML='⏳ Buscando sus paquetes…';
+  try{
+    const {data:progs}=await sbGet('programas_paciente',{select:'id,paquete_nombre,sede,nro_sesiones_total,costo_total,adelanto_acumulado,saldo,estado,created_at',paciente_nombre:'eq.'+nombre,order:'created_at.desc',limit:'100'});
+    if(!progs||!progs.length){prevEl.innerHTML='<div class="hint">Este paciente no tiene ningún paquete registrado.</div>';return;}
+    const ids=progs.map(function(p){return p.id;});
+    const ses=await _fetchPorIdsEnLotes('sesiones',{select:'id,programa_id,estado'},'programa_id',ids);
+    const porPrograma={};
+    ses.forEach(function(s){(porPrograma[s.programa_id]=porPrograma[s.programa_id]||[]).push(s);});
+    prevEl.innerHTML=progs.map(function(p){
+      const lista=porPrograma[p.id]||[];
+      const asistidas=lista.filter(function(s){return s.estado==='asistio'||s.estado==='tardanza';}).length;
+      const tieneAsistidas=asistidas>0;
+      return '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px">'+
+        '<div style="font-weight:800;font-size:12px">'+(p.paquete_nombre||'Paquete')+' · '+(p.sede||'-')+'</div>'+
+        '<div class="hint" style="margin:4px 0">Estado: '+(p.estado||'-')+' · '+lista.length+' sesión(es) registrada(s), '+asistidas+' asistida(s) · S/'+(p.costo_total||0)+' (adelanto S/'+(p.adelanto_acumulado||0)+', saldo S/'+(p.saldo||0)+')</div>'+
+        (tieneAsistidas?
+          '<div class="hint" style="color:#dc2626">⚠️ Este paquete ya tiene sesiones asistidas de verdad - por seguridad no se puede eliminar con este botón (se perdería historial real de atención). Revísalo en "Tablas de Supabase" si de verdad hay que corregirlo.</div>':
+          '<button class="btn btn-danger btn-sm" onclick="elimPaqEliminar(\''+p.id+'\',this)">🗑️ Eliminar este paquete</button>')+
+        '</div>';
+    }).join('');
+  }catch(e){prevEl.innerHTML='<div style="color:#dc2626">Error: '+e.message+'</div>';}
+}
+async function elimPaqEliminar(programaId,btn){
+  if(!confirm('¿Eliminar este paquete por completo (sus sesiones y filas de terapia)?\n\nLos pagos que tenía vinculados NO se borran - quedan sueltos para volver a usarlos en el paquete nuevo.\n\nEsto no se puede deshacer.'))return;
+  btn.disabled=true;
+  try{
+    await sbPatch('pagos',{sesion_id:null,programa_id:null},{programa_id:'eq.'+programaId});
+    await sbDelete('sesiones',{programa_id:'eq.'+programaId});
+    await sbDelete('programa_terapias',{programa_id:'eq.'+programaId});
+    await sbDelete('programas_paciente',{id:'eq.'+programaId});
+    toast('✅ Paquete eliminado - los pagos quedaron sueltos, listos para vincular al paquete nuevo');
+    elimPaqElegirPac(_elimPaqPac);
+  }catch(e){toast('Error al eliminar: '+e.message,'error');btn.disabled=false;}
+}
 
-
+let _revertPac=null;
+async function revertBuscarPac(){
+  const q=(document.getElementById('revertBusq').value||'').trim();
+  _revertPac=null;
+  document.getElementById('revertPreview').innerHTML='';
+  const list=document.getElementById('revertLista');
+  if(q.length<2){list.style.display='none';list.innerHTML='';return;}
+  try{
+    const {data}=await sbGet('pacientes',{select:'id,nombre,sede',nombre:'ilike.*'+q+'*',limit:'8',order:'nombre.asc'});
+    if(!data||!data.length){list.style.display='none';list.innerHTML='';return;}
+    list.innerHTML=data.map(function(p){
+      const nombreEsc=String(p.nombre).replace(/'/g,"\\'");
+      return '<div onclick="revertElegirPac(\''+nombreEsc+'\')" style="padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--border)" '+
+        'onmouseover="this.style.background=\'#f4f6fb\'" onmouseout="this.style.background=\'\'">'+p.nombre+
+        ' <span class="hint">· '+(p.sede||'-')+'</span></div>';
+    }).join('');
+    list.style.display='block';
+  }catch(e){}
+}
+async function revertElegirPac(nombre){
+  _revertPac=nombre;
+  document.getElementById('revertBusq').value=nombre;
+  document.getElementById('revertLista').style.display='none';
+  const prevEl=document.getElementById('revertPreview');
+  prevEl.innerHTML='⏳ Buscando sus sesiones…';
+  try{
+    const {data}=await sbGet('sesiones',{select:'id,fecha,hora,terapia,psicologa,estado',paciente_nombre:'eq.'+nombre,order:'fecha.desc,hora.desc',limit:'15'});
+    if(!data||!data.length){prevEl.innerHTML='<div class="hint">Este paciente no tiene sesiones registradas.</div>';return;}
+    prevEl.innerHTML='<div class="hint" style="margin-bottom:6px">Últimas 15 sesiones - solo se puede revertir a "Programado" desde Asistió/No asistió/Tardanza:</div>'+
+      data.map(function(s){
+        const puedeRevertir=['asistio','noasistio','tardanza'].indexOf(s.estado)>-1;
+        return '<div style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;flex-wrap:wrap;gap:8px">'+
+          '<div><div style="font-weight:700;font-size:12px">'+fmtFechaSistema(s.fecha)+' '+(s.hora||'').substring(0,5)+' · '+(s.terapia||'-')+'</div>'+
+          '<div class="hint">'+(s.psicologa||'-')+' · '+estadoLabelSis(s.estado)+'</div></div>'+
+          (puedeRevertir?'<button class="btn btn-outline btn-sm" onclick="revertSesion(\''+s.id+'\',this)">↩️ Volver a Programado</button>':'')+
+          '</div>';
+      }).join('');
+  }catch(e){prevEl.innerHTML='<div style="color:#dc2626">Error: '+e.message+'</div>';}
+}
+async function revertSesion(sesionId,btn){
+  if(!confirm('¿Volver esta sesión a "Programado"? No borra nada ni toca pagos - solo cambia el estado.'))return;
+  btn.disabled=true;
+  try{
+    await sbPatch('sesiones',{estado:'programado'},{id:'eq.'+sesionId});
+    toast('✅ Sesión vuelta a "Programado"');
+    revertElegirPac(_revertPac);
+  }catch(e){toast('Error: '+e.message,'error');btn.disabled=false;}
+}
 
 
 
@@ -2657,12 +2800,13 @@ async function renderAuditoria(){
   const el=document.getElementById('auditoriaContent');
   el.innerHTML='⏳ Analizando toda la base de datos (puede tardar unos segundos)…';
   try{
-    const [h1,h2,h3]=await Promise.all([
+    const [h1,h2,h3,h4]=await Promise.all([
       _auditarPaquetesCompletadosMal(),
       _auditarCuposDuplicados(),
-      _auditarSaldoPaquetesActivos()
+      _auditarSaldoPaquetesActivos(),
+      _auditarPaquetesConSesionesDeMas()
     ]);
-    el.innerHTML=h1+h2+h3;
+    el.innerHTML=h1+h2+h3+h4;
   }catch(e){
     el.innerHTML='<div class="card cb" style="color:#dc2626">❌ Error al analizar: '+e.message+'</div>';
   }
@@ -2734,6 +2878,61 @@ async function _auditarCuposDuplicados(){
     }).join('')+'</div>';
   }
   return h+'</div>';
+}
+async function _auditarPaquetesConSesionesDeMas(){
+  const {data:progs}=await sbGet('programas_paciente',{select:'id,paciente_nombre,paquete_nombre,nro_sesiones_total,sede',nro_sesiones_total:'gt.0',limit:'3000'});
+  const lista=progs||[];
+  let hallazgos=[];
+  if(lista.length){
+    const ids=lista.map(function(p){return p.id;});
+    const ses=await _fetchPorIdsEnLotes('sesiones',{select:'id,programa_id,estado,fecha,hora'},'programa_id',ids);
+    const porPrograma={};
+    ses.forEach(function(s){
+      if(_AUD_ESTADOS_NO_CUENTAN.indexOf(s.estado)>-1)return;
+      (porPrograma[s.programa_id]=porPrograma[s.programa_id]||[]).push(s);
+    });
+    hallazgos=lista.filter(function(p){return(porPrograma[p.id]||[]).length>(p.nro_sesiones_total||0);})
+      .map(function(p){
+        const vivas=(porPrograma[p.id]||[]).slice().sort(function(a,b){return(a.fecha+a.hora).localeCompare(b.fecha+b.hora);});
+        return Object.assign({},p,{sesionesReales:vivas.length,ultimaSesion:vivas[vivas.length-1]});
+      });
+  }
+  let h='<div class="card"><div class="ch"><div class="ct">4️⃣ Paquetes con MÁS sesiones reales que las contratadas</div>'+
+    '<span class="hint">'+hallazgos.length+' paquete(s) con sesión(es) de más</span></div>';
+  if(!hallazgos.length){h+='<div class="cb hint">Sin hallazgos ✅ - ningún paquete tiene más sesiones reales que las contratadas.</div>';}
+  else{
+    h+='<div class="cb hint" style="margin-bottom:8px">Un paquete terminó con más sesiones reales que las contratadas. "Eliminar la última y renumerar" borra la sesión más reciente del paquete (solo si no tiene un pago vinculado) y renumera las demás en orden - si sobra más de una, repite el botón.</div>';
+    h+='<div class="cb">'+hallazgos.map(function(p){
+      return '<div style="border:1px solid var(--orange);border-radius:8px;padding:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">'+
+        '<div><div style="font-weight:800;font-size:12px">'+p.paciente_nombre+' · '+(p.paquete_nombre||'-')+'</div>'+
+        '<div class="hint">'+(p.sede||'-')+' · tiene '+p.sesionesReales+' de '+p.nro_sesiones_total+' sesiones reales · última: '+(p.ultimaSesion?fmtFechaSistema(p.ultimaSesion.fecha):'-')+'</div></div>'+
+        '<div style="display:flex;gap:6px">'+
+        '<button class="btn btn-outline btn-sm" onclick="irATablas(\'sesiones\',\''+String(p.paciente_nombre).replace(/'/g,"\\'")+'\')">🔍 Ver sesiones</button>'+
+        (p.ultimaSesion?'<button class="btn btn-danger btn-sm" onclick="auditEliminarSesionSobrante(\''+p.id+'\',\''+p.ultimaSesion.id+'\',this)">🗑️ Eliminar la última y renumerar</button>':'')+
+        '</div></div>';
+    }).join('')+'</div>';
+  }
+  return h+'</div>';
+}
+async function auditEliminarSesionSobrante(programaId,sesionId,btn){
+  if(!confirm('¿Eliminar la última sesión de este paquete (la más reciente) y renumerar las demás en orden? Primero se verifica que no tenga un pago vinculado.'))return;
+  btn.disabled=true;
+  try{
+    const {data:pagosLigados}=await sbGet('pagos',{select:'id',sesion_id:'eq.'+sesionId});
+    if(pagosLigados&&pagosLigados.length){
+      toast('⚠️ Esa sesión tiene un pago vinculado - no se puede eliminar así de simple. Revísala primero en "Tablas de Supabase".','error');
+      btn.disabled=false;return;
+    }
+    await sbDelete('sesiones',{id:'eq.'+sesionId});
+    const {data:todas}=await sbGet('sesiones',{select:'id,fecha,hora,estado',programa_id:'eq.'+programaId,limit:'500'});
+    const vivasOrdenadas=(todas||[]).filter(function(s){return _AUD_ESTADOS_NO_CUENTAN.indexOf(s.estado)===-1;})
+      .sort(function(a,b){return(a.fecha+a.hora).localeCompare(b.fecha+b.hora);});
+    for(let i=0;i<vivasOrdenadas.length;i++){
+      await sbPatch('sesiones',{nro_en_paquete:i+1},{id:'eq.'+vivasOrdenadas[i].id});
+    }
+    toast('✅ Sesión eliminada y paquete renumerado');
+    renderAuditoria();
+  }catch(e){toast('Error: '+e.message,'error');btn.disabled=false;}
 }
 async function _auditarSaldoPaquetesActivos(){
   const {data:progs}=await sbGet('programas_paciente',{select:'id,paciente_nombre,paquete_nombre,costo_total,adelanto_acumulado,saldo,sede',estado:'eq.activo',limit:'2000'});
