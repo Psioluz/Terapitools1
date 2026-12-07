@@ -2657,12 +2657,13 @@ async function renderAuditoria(){
   const el=document.getElementById('auditoriaContent');
   el.innerHTML='⏳ Analizando toda la base de datos (puede tardar unos segundos)…';
   try{
-    const [h1,h2,h3]=await Promise.all([
+    const [h1,h2,h3,h4]=await Promise.all([
       _auditarPaquetesCompletadosMal(),
       _auditarCuposDuplicados(),
-      _auditarSaldoPaquetesActivos()
+      _auditarSaldoPaquetesActivos(),
+      _auditarPaquetesConSesionesDeMas()
     ]);
-    el.innerHTML=h1+h2+h3;
+    el.innerHTML=h1+h2+h3+h4;
   }catch(e){
     el.innerHTML='<div class="card cb" style="color:#dc2626">❌ Error al analizar: '+e.message+'</div>';
   }
@@ -2734,6 +2735,66 @@ async function _auditarCuposDuplicados(){
     }).join('')+'</div>';
   }
   return h+'</div>';
+}
+// Caso Enzo Aquino / Alain Estrada: se agregó una sesión suelta a un
+// paquete que ya tenía todas sus sesiones contratadas asignadas, y el
+// sistema solo mostraba un showToast de advertencia sin impedir el
+// guardado (ya corregido en recepcion/index.html para que bloquee, pero
+// esto detecta y corrige los paquetes que ya quedaron así de antes).
+async function _auditarPaquetesConSesionesDeMas(){
+  const {data:progs}=await sbGet('programas_paciente',{select:'id,paciente_nombre,paquete_nombre,nro_sesiones_total,sede',nro_sesiones_total:'gt.0',limit:'3000'});
+  const lista=progs||[];
+  let hallazgos=[];
+  if(lista.length){
+    const ids=lista.map(function(p){return p.id;});
+    const ses=await _fetchPorIdsEnLotes('sesiones',{select:'id,programa_id,estado,fecha,hora'},'programa_id',ids);
+    const porPrograma={};
+    ses.forEach(function(s){
+      if(_AUD_ESTADOS_NO_CUENTAN.indexOf(s.estado)>-1)return;
+      (porPrograma[s.programa_id]=porPrograma[s.programa_id]||[]).push(s);
+    });
+    hallazgos=lista.filter(function(p){return(porPrograma[p.id]||[]).length>(p.nro_sesiones_total||0);})
+      .map(function(p){
+        const vivas=(porPrograma[p.id]||[]).slice().sort(function(a,b){return(a.fecha+a.hora).localeCompare(b.fecha+b.hora);});
+        return Object.assign({},p,{sesionesReales:vivas.length,ultimaSesion:vivas[vivas.length-1]});
+      });
+  }
+  let h='<div class="card"><div class="ch"><div class="ct">4️⃣ Paquetes con MÁS sesiones reales que las contratadas</div>'+
+    '<span class="hint">'+hallazgos.length+' paquete(s) con sesión(es) de más</span></div>';
+  if(!hallazgos.length){h+='<div class="cb hint">Sin hallazgos ✅ - ningún paquete tiene más sesiones reales que las contratadas.</div>';}
+  else{
+    h+='<div class="cb hint" style="margin-bottom:8px">Pasó con Enzo Aquino y Alain Estrada: se agregó una sesión suelta a un paquete ya completo. "Eliminar la última y renumerar" borra la sesión más reciente del paquete (solo si no tiene un pago vinculado) y renumera las demás en orden - si sobra más de una, repite el botón.</div>';
+    h+='<div class="cb">'+hallazgos.map(function(p){
+      return '<div style="border:1px solid var(--orange);border-radius:8px;padding:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">'+
+        '<div><div style="font-weight:800;font-size:12px">'+p.paciente_nombre+' · '+(p.paquete_nombre||'-')+'</div>'+
+        '<div class="hint">'+(p.sede||'-')+' · tiene '+p.sesionesReales+' de '+p.nro_sesiones_total+' sesiones reales · última: '+(p.ultimaSesion?fmtFechaSistema(p.ultimaSesion.fecha):'-')+'</div></div>'+
+        '<div style="display:flex;gap:6px">'+
+        '<button class="btn btn-outline btn-sm" onclick="irATablas(\'sesiones\',\''+String(p.paciente_nombre).replace(/'/g,"\\'")+'\')">🔍 Ver sesiones</button>'+
+        (p.ultimaSesion?'<button class="btn btn-danger btn-sm" onclick="auditEliminarSesionSobrante(\''+p.id+'\',\''+p.ultimaSesion.id+'\',this)">🗑️ Eliminar la última y renumerar</button>':'')+
+        '</div></div>';
+    }).join('')+'</div>';
+  }
+  return h+'</div>';
+}
+async function auditEliminarSesionSobrante(programaId,sesionId,btn){
+  if(!confirm('¿Eliminar la última sesión de este paquete (la más reciente) y renumerar las demás en orden? Primero se verifica que no tenga un pago vinculado.'))return;
+  btn.disabled=true;
+  try{
+    const {data:pagosLigados}=await sbGet('pagos',{select:'id',sesion_id:'eq.'+sesionId});
+    if(pagosLigados&&pagosLigados.length){
+      toast('⚠️ Esa sesión tiene un pago vinculado - no se puede eliminar así de simple. Revísala primero en "Tablas de Supabase".','error');
+      btn.disabled=false;return;
+    }
+    await sbDelete('sesiones',{id:'eq.'+sesionId});
+    const {data:todas}=await sbGet('sesiones',{select:'id,fecha,hora,estado',programa_id:'eq.'+programaId,limit:'500'});
+    const vivasOrdenadas=(todas||[]).filter(function(s){return _AUD_ESTADOS_NO_CUENTAN.indexOf(s.estado)===-1;})
+      .sort(function(a,b){return(a.fecha+a.hora).localeCompare(b.fecha+b.hora);});
+    for(let i=0;i<vivasOrdenadas.length;i++){
+      await sbPatch('sesiones',{nro_en_paquete:i+1},{id:'eq.'+vivasOrdenadas[i].id});
+    }
+    toast('✅ Sesión eliminada y paquete renumerado');
+    renderAuditoria();
+  }catch(e){toast('Error: '+e.message,'error');btn.disabled=false;}
 }
 async function _auditarSaldoPaquetesActivos(){
   const {data:progs}=await sbGet('programas_paciente',{select:'id,paciente_nombre,paquete_nombre,costo_total,adelanto_acumulado,saldo,sede',estado:'eq.activo',limit:'2000'});
