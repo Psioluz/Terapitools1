@@ -4055,15 +4055,33 @@ function chatKeyDownGer(e){
 }
 
 // ── ASISTENTE DE GERENCIA (Claude con herramientas - Edge Function "gerencia-asistente") ──
-// Conversación en memoria (se pierde al recargar la página, a propósito: cada
-// sesión de chat empieza limpia). _asistMsgs guarda los mensajes en el MISMO
-// formato que espera la API de Claude (role+content), para reenviarlos tal
-// cual en cada turno - la Edge Function no guarda historial por su cuenta.
+// _asistMsgs guarda los mensajes en el MISMO formato que espera la API de
+// Claude (role+content), para reenviarlos tal cual en cada turno - la Edge
+// Function no guarda historial por su cuenta. Se persiste en sessionStorage
+// para que sobreviva a un F5/recarga, pero no entre cierres del navegador.
 var _asistMsgs=[];
 var _asistEnCurso=false;
+function _asistGuardar(){
+  try{sessionStorage.setItem('asistMsgsGer',JSON.stringify(_asistMsgs));}catch(e){}
+}
+function _asistCargar(){
+  try{
+    var raw=sessionStorage.getItem('asistMsgsGer');
+    _asistMsgs=raw?(JSON.parse(raw)||[]):[];
+  }catch(e){_asistMsgs=[];}
+}
 function abrirAsistenteGer(){
   if(_asistMsgs.length)return; // ya hay conversación en curso, no reiniciar
-  _asistRenderBienvenida();
+  _asistCargar();
+  if(_asistMsgs.length)_asistRenderHistorial();else _asistRenderBienvenida();
+}
+function _asistRenderHistorial(){
+  var el=document.getElementById('asistMensajesGer');if(!el)return;
+  el.innerHTML='';
+  _asistMsgs.forEach(function(m){
+    el.innerHTML+=_asistBurbuja(typeof m.content==='string'?m.content:'',m.role==='user');
+  });
+  el.scrollTop=el.scrollHeight;
 }
 function _asistRenderBienvenida(){
   var el=document.getElementById('asistMensajesGer');if(!el)return;
@@ -4098,6 +4116,7 @@ async function asistEnviarGer(){
   input.value='';
   el.scrollTop=el.scrollHeight;
   _asistMsgs.push({role:'user',content:msg});
+  _asistGuardar();
   _asistEnCurso=true;
   var btn=document.getElementById('asistEnviarBtnGer');if(btn)btn.disabled=true;
   var idPensando='pensando-'+Date.now();
@@ -4114,8 +4133,10 @@ async function asistEnviarGer(){
     if(!r.ok||data.error){
       el.innerHTML+=_asistBurbuja('⚠️ '+(data.error||'Ocurrió un error, intenta de nuevo.'),false);
       if(r.status===403)_asistMsgs.pop(); // no autorizado: no seguir acumulando historial
+      _asistGuardar();
     }else{
       _asistMsgs.push({role:'assistant',content:data.texto||''});
+      _asistGuardar();
       el.innerHTML+=_asistAccionesHTML(data.acciones)+_asistBurbuja(data.texto||'(sin respuesta)',false);
     }
   }catch(e){
