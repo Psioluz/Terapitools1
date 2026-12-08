@@ -4083,7 +4083,7 @@ function _asistSaludoDiario(){
     if(localStorage.getItem(key)===hoy)return; // ya saludó hoy
     localStorage.setItem(key,hoy);
     var el=document.getElementById('asistMensajesGer');if(!el)return;
-    var saludo='Hola, Directora '+(_gerNombre||'')+', soy el asistente Eliot. Estoy aquí para ayudarte 🤗';
+    var saludo='Hola, '+(_gerNombre||'Directora')+', soy el asistente Eliot. Estoy aquí para ayudarte 🤗';
     if(!_asistMsgs.length)el.innerHTML='';
     el.innerHTML+=_asistBurbuja(saludo,false);
     _asistMsgs.push({role:'assistant',content:saludo});
