@@ -1439,17 +1439,22 @@ function showToast(msg,tipo){toast(msg,tipo);}
 
 function savePS(){
   try{
+    // Los datos clínicos (sesiones, pacientes) NUNCA se guardan en el
+    // dispositivo - siempre deben salir frescos de la base de datos vía
+    // sync(). Aquí solo se persisten preferencias/perfil de la psicóloga.
+    var toSave=Object.assign({},PS);
+    delete toSave.sesiones; delete toSave.pacientes;
     // Guardar por sede+nombre (siempre)
-    localStorage.setItem('psicoluz_ps_'+PS.sede+'_'+PS.nombre,JSON.stringify(PS));
+    localStorage.setItem('psicoluz_ps_'+PS.sede+'_'+PS.nombre,JSON.stringify(toSave));
     // Guardar también por email si lo tenemos (para cross-device parcial)
     if(PS.email){
-      localStorage.setItem('psicoluz_ps_email_'+PS.email,JSON.stringify(PS));
+      localStorage.setItem('psicoluz_ps_email_'+PS.email,JSON.stringify(toSave));
     }
   }catch(e){}
 }
 function loadPS(){
   try{
-    const CAMPOS=['sesiones','pacientes','archivos','diaEspecial','inicio','fin',
+    const CAMPOS=['archivos','diaEspecial','inicio','fin',
                   'cop','esp','fechaIngreso','foto','tel','fechaNac','diasSemana'];
     // Intentar cargar por email primero (más confiable entre sesiones)
     const kEmail=PS.email?'psicoluz_ps_email_'+PS.email:null;
@@ -1482,69 +1487,32 @@ function onSede(){
   sel.innerHTML='<option value="">Cargando...</option>';
   sel.disabled=true;
   if(!sede){sel.innerHTML='<option value="">- Primero elige la sede -</option>';return;}
-  
-  // Leer del caché local (psicoluz_v3_<sede>, alimentado por getData() de Supabase)
-  // getPsFromLocalStorage ya filtra cesadas/inactivas
-  const psList=getPsFromLocalStorage(sede);
-  if(psList.length>0){
-    sel.innerHTML='<option value="">- Selecciona tu nombre -</option>'+
-      psList.map(n=>`<option value="${n}">${n}</option>`).join('');
-    sel.disabled=false;
-    toast('✅ '+psList.length+' psicólogas cargadas','ok');
-  } else {
-    // Consultar directo a Supabase
-    sel.innerHTML='<option value="">Consultando servidor...</option>';
-    sbApi('getData',{sede:sede}).then(data=>{
-        if(data.psicologas&&data.psicologas.length>0){
-            // sbApi ya filtra cesadas/inactivas en getData()
-            const nombres=[...new Set(data.psicologas
-              .filter(p=>p.estado!=='cesada'&&p.estado!=='inactiva')
-              .map(p=>p.nombre).filter(Boolean))];
-            sel.innerHTML='<option value="">- Selecciona tu nombre -</option>'+
-              nombres.map(n=>`<option value="${n}">${n}</option>`).join('');
-            sel.disabled=false;
-            toast('✅ '+nombres.length+' psicólogas activas','ok');
-            return;
-        }
-        sel.innerHTML='<option value="">Sin psicólogas - verifica el servidor</option>';        sel.innerHTML='<option value="">- Selecciona tu nombre -</option>'+
-          base.map(n=>`<option value="${n}">${n}</option>`).join('');
-        sel.disabled=false;
-        toast('Lista base (configura el servidor)','inf');
-      }).catch(()=>{
-        const base=['Lic. María García','Lic. Ana López','Lic. Rosa Pérez'];
+
+  // Siempre se consulta en vivo a la base de datos - nunca una lista
+  // guardada en el dispositivo, para que una psicóloga nueva, renombrada o
+  // dada de baja se refleje de inmediato en este selector.
+  const base=['Lic. María García','Lic. Ana López','Lic. Rosa Pérez'];
+  sel.innerHTML='<option value="">Consultando servidor...</option>';
+  sbApi('getData',{sede:sede}).then(data=>{
+      const nombres=[...new Set((data.psicologas||[])
+        .filter(p=>p.estado!=='cesada'&&p.estado!=='inactiva')
+        .map(p=>p.nombre).filter(Boolean))];
+      if(nombres.length>0){
         sel.innerHTML='<option value="">- Selecciona tu nombre -</option>'+
-          base.map(n=>`<option value="${n}">${n}</option>`).join('');
+          nombres.map(n=>`<option value="${n}">${n}</option>`).join('');
         sel.disabled=false;
-      });
-  }
-}
-
-function getPsFromLocalStorage(sede){
-  const keys=['psicoluz_v3_'+sede,'psicoluz_v2_'+sede,'psicoluz_v1_'+sede];
-  for(const k of keys){
-    try{
-      const s=localStorage.getItem(k);
-      if(!s)continue;
-      const db=JSON.parse(s);
-      if(db.psicologas&&db.psicologas.length>0)
-        // Filtrar cesadas e inactivas - no deben aparecer en el login
-        return db.psicologas
-          .filter(p=>p.estado!=='cesada'&&p.estado!=='inactiva')
-          .map(p=>p.nombre).filter(Boolean);
-    }catch(e){}
-  }
-  return[];
-}
-
-function getDBFromLocalStorage(sede){
-  const keys=['psicoluz_v3_'+sede,'psicoluz_v2_'+sede];
-  for(const k of keys){
-    try{
-      const s=localStorage.getItem(k);
-      if(s){const db=JSON.parse(s);if(db.psicologas)return db;}
-    }catch(e){}
-  }
-  return null;
+        toast('✅ '+nombres.length+' psicólogas activas','ok');
+        return;
+      }
+      sel.innerHTML='<option value="">- Selecciona tu nombre -</option>'+
+        base.map(n=>`<option value="${n}">${n}</option>`).join('');
+      sel.disabled=false;
+      toast('Lista base (configura el servidor)','inf');
+    }).catch(()=>{
+      sel.innerHTML='<option value="">- Selecciona tu nombre -</option>'+
+        base.map(n=>`<option value="${n}">${n}</option>`).join('');
+      sel.disabled=false;
+    });
 }
 
 // ── LOGIN ──
@@ -1844,7 +1812,10 @@ function finalizarLogin(){
   // Iniciar app
   _tick=setInterval(tickPs,1000);tickPs();
   PS._syncing=true;
-  cargarDeLocalStorage();
+  // Los datos clínicos (sesiones, pacientes) siempre se piden en vivo a la
+  // base de datos - nunca se pre-cargan desde una copia guardada en el
+  // dispositivo (eso dejaba "pacientes fantasma" con nombres viejos que ya
+  // no existen en el servidor, como ocurrió con un paciente renombrado).
   renderHoy();renderSemana();renderPacsPs();renderDocs();renderPerfil();
   sync(false);
   // Se salta el refresco si la pestaña está en segundo plano (visibilityState):
@@ -1887,15 +1858,10 @@ function doLogin(){
   if(pass!==PASS){showErr('Contraseña incorrecta');return;}
   
   PS.sede=sede; PS.nombre=nombre;
-  // Leer diaEspecial, inicio, fin del localStorage de recepción
-  const db=getDBFromLocalStorage(sede);
-  if(db){
-    const nomPropio=normNombrePs(nombre);
-    const psObj=(db.psicologas||[]).find(p=>normNombrePs(p.nombre)===nomPropio);
-    if(psObj){PS.diaEspecial=psObj.diaEspecial||'';PS.inicio=psObj.inicio||'13:15';PS.fin=psObj.fin||'20:00';
-      // Guardar para futuros ingresos desde otros dispositivos
-      try{localStorage.setItem('psicoluz_ps_dia_'+sede+'_'+nombre,JSON.stringify({diaEspecial:psObj.diaEspecial||'',inicio:psObj.inicio||'13:15',fin:psObj.fin||'20:00'}));}catch(e){}}
-  }
+  // diaEspecial/inicio/fin ya no se leen de una copia guardada en el
+  // dispositivo - se usan valores por defecto aquí y sync() los corrige de
+  // inmediato con los datos reales y actuales de la base de datos.
+  PS.diaEspecial=PS.diaEspecial||'';PS.inicio=PS.inicio||'13:15';PS.fin=PS.fin||'20:00';
   loadPS();
   
   document.getElementById('loginScreen').style.display='none';
@@ -2106,61 +2072,12 @@ function toggleSidebar(){
 }
 
 // ── CARGA DESDE LOCALSTORAGE (SIEMPRE DISPONIBLE) ──
-function cargarDeLocalStorage(){
-  const db=getDBFromLocalStorage(PS.sede);
-  if(!db){
-    // Sin datos de recepción en este dispositivo
-    // Intentar cargar desde cache propio de la psicóloga
-    const cacheKey='psicoluz_ps_cred_'+(PS.email||'');
-    try{
-      const cached=JSON.parse(localStorage.getItem(cacheKey)||'{}');
-      if(cached.sesiones&&cached.sesiones.length>0){
-        PS.sesiones=cached.sesiones;
-        return true;
-      }
-    }catch(e){}
-    return false;
-  }
-  const nomPropio=normNombrePs(PS.nombre);
-  const psObj=(db.psicologas||[]).find(p=>normNombrePs(p.nombre)===nomPropio);
-  if(!psObj)return false;
-  
-  // Sesiones
-  const misSes=(db.sesiones||[]).filter(s=>s.psId===psObj.id);
-  PS.sesiones=misSes.map(s=>{
-    const pac=(db.pacientes||[]).find(p=>p.id===s.pacId)||{nombre:'-',tel:''};
-    const ter=(db.terapias||[]).find(t=>t.id===s.terId)||{nombre:'-'};
-    const psO=(db.psicologas||[]).find(p=>p.id===s.psId)||{nombre:PS.nombre};
-    return{id:s.id,fecha:normF(s.fecha),hora:normHora(s.hora),
-      pacId:s.pacId,pacNombre:pac.nombre||'-',pacTel:pac.tel||'',
-      psNombre:psO.nombre||PS.nombre,terNombre:ter.nombre||'-',
-      estado:s.estado||'programado',tipo:s.tipo||'sesion',
-      nroEnPaq:s.nroEnPaq||0,totalPaq:s.totalPaq||1,
-      costoTotal:s.costoTotal||0,saldo:s.saldo||0};
-  });
-  
-  // Pacientes
-  PS.pacientes=(db.pacientes||[]).filter(p=>p.psId===psObj.id).map(p=>{
-    const ter=(db.terapias||[]).find(t=>t.id===p.terId)||{nombre:''};
-    const sesUsadas=(db.sesiones||[]).filter(s=>s.pacId===p.id&&(s.estado==='asistio'||s.estado==='tardanza'||s.estado==='noasistio')).length;
-    return{id:p.id,nombre:p.nombre||'-',tel:p.tel||'',
-      terNombre:ter.nombre||'',mod:p.mod||'sesion',paq:p.paq||0,sesUsadas};
-  });
-  
-  PS.archivos=[]; // los documentos reales se cargan desde Supabase (tabla documentos) en cargarDocsEnPanel()
-
-  savePS();
-  return PS.sesiones.length>0||PS.pacientes.length>0;
-}
 
 // ── SINCRONIZAR CON SUPABASE ──
 async function sync(mostrar){
   var bar=document.getElementById('syncBar');
   var ok=false;
   PS._syncing=true; // marcar que sync está en curso
-
-  var localOk=cargarDeLocalStorage();
-  if(localOk) ok=true;
 
   try{
     var data=await Promise.race([
@@ -2213,18 +2130,21 @@ async function sync(mostrar){
       }
     });
 
+    // PS.pacientes se reconstruye ENTERO desde los datos frescos del
+    // servidor en cada sincronización (nunca se combina con lo que hubiera
+    // antes). Antes solo se agregaban pacientes nuevos y nunca se quitaban
+    // los que ya no debían estar, así que un paciente renombrado o dado de
+    // baja en la base de datos quedaba para siempre como "fantasma" en el
+    // dispositivo (sin sesiones reales, mostrando nombres viejos).
     var todoPacs=data.pacientes||[];
-    Object.values(pacMap).forEach(function(sp){
+    PS.pacientes=Object.values(pacMap).map(function(sp){
       var full=todoPacs.find(function(p){return p.nombre===sp.nombre;});
-      var yaExiste=PS.pacientes.find(function(x){return x.nombre===sp.nombre;});
-      if(!yaExiste){
-        PS.pacientes.push({id:full?full.id:sp.id,nombre:sp.nombre,
-          tel:full?full.tel||sp.tel:sp.tel,
-          terNombre:sp.terNombre,mod:'paquete',paq:full?Number(full.paq)||0:0,
-          sesUsadas:sp.asist,dx:full?full.dx||'':'',
-          dir:full?full.dir||'':'',nac:full?full.nac||'':'',
-          apoderado:full?full.apoderado||'':''});
-      }
+      return {id:full?full.id:sp.id,nombre:sp.nombre,
+        tel:full?full.tel||sp.tel:sp.tel,
+        terNombre:sp.terNombre,mod:'paquete',paq:full?Number(full.paq)||0:0,
+        sesUsadas:sp.asist,dx:full?full.dx||'':'',
+        dir:full?full.dir||'':'',nac:full?full.nac||'':'',
+        apoderado:full?full.apoderado||'':''};
     });
 
     var psData=(data.psicologas||[]).find(function(p){
