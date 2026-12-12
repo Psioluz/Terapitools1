@@ -1701,11 +1701,11 @@ async function doLogin() {
     }
     // Límite de dispositivos activos por cuenta (igual que en psicóloga):
     // evita compartir el usuario con más gente sin obligar a entrar siempre
-    // desde el mismo aparato. Normalmente 2 - en Comas y Flecha se sube a 3
-    // (pedido explícito, no es la política general de las demás sedes).
+    // desde el mismo aparato. Normalmente 2 - en Comas, Flecha y Pachacutec
+    // se sube a 3 (pedido explícito, no es la política general de las demás sedes).
     if(user.estado!=='prueba'){
       var miDispositivo=_getDeviceId();
-      var _SEDES_3_DISPOSITIVOS=['Comas','Flecha'];
+      var _SEDES_3_DISPOSITIVOS=['Comas','Flecha','Pachacutec'];
       var camposDispositivo=_SEDES_3_DISPOSITIVOS.indexOf(user.sede)!==-1?['device_id','device_id_2','device_id_3']:['device_id','device_id_2'];
       var yaRegistrado=camposDispositivo.some(function(c){return user[c]&&user[c]===miDispositivo;});
       if(!yaRegistrado){
