@@ -8873,7 +8873,12 @@ async function renderHistorial(){
           evReg.nota?'📝 '+evReg.nota:'',
           evReg.url_evidencia?'<a href="'+evReg.url_evidencia+'" target="_blank">📎 Ver evidencia</a>':''
         ].filter(Boolean).join('<br>'):'';
-        const notasCelda=[s.notas||'',notasPago?'💳 '+notasPago:'',evCelda].filter(Boolean).join('<br>');
+        // Autovalidación de la propia psicóloga (independiente de "estado",
+        // que es lo que puso recepción) - se muestra aparte para que
+        // gerencia/recepción puedan contrastar si coincide con lo registrado.
+        const epVal=s._sb&&s._sb.estado_psicologa;
+        const epCelda=epVal?'<span style="color:var(--muted)">👩‍⚕️ Lic. marcó: '+(epVal==='asistio'?'Asistió':'No asistió')+'</span>':'';
+        const notasCelda=[s.notas||'',notasPago?'💳 '+notasPago:'',evCelda,epCelda].filter(Boolean).join('<br>');
         
         
         

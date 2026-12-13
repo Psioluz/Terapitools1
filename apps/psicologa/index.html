@@ -818,7 +818,8 @@ function _diasTrabajoANum(txt){
                 nroEnPaq:s.nro_en_paquete||0,totalPaq:s.total_paquete||1,
                 costoTotal:s.costo_total||0,saldo:s.saldo||0,
                 emailRegistro:s.email_registro||'',
-                maestraNom:s.maestra_nombre||'',maestraTel:s.maestra_tel||''};
+                maestraNom:s.maestra_nombre||'',maestraTel:s.maestra_tel||'',
+                estadoPs:s.estado_psicologa||''};
             }),
             psicologas:psis.map(function(p){
               return {id:p.id,nombre:p.nombre,sede:p.sede,email:p.email,
@@ -2084,12 +2085,14 @@ async function sync(mostrar){
       PS.sesiones=misSes.map(function(s){
         return {
           id:normF(s.fecha)+'_'+normHora(s.hora),
+          realId:s.id||'',
           fecha:normF(s.fecha),hora:normHora(s.hora),
           pacNombre:s.pacNombre||'\u2014',pacTel:s.pacTel||'',
           psNombre:s.psNombre||PS.nombre,terNombre:s.terNombre||'\u2014',
           estado:s.estado||'programado',tipo:s.tipo||'sesion',
           nroEnPaq:s.nroEnPaq||0,totalPaq:s.totalPaq||1,costoTotal:s.costoTotal||0,saldo:s.saldo||0,
-          emailRegistro:s.emailRegistro||''
+          emailRegistro:s.emailRegistro||'',
+          estadoPs:s.estadoPs||''
         };
       });
     }
@@ -3086,6 +3089,21 @@ function cardSes(s){
   
   
   var sinFicha=s.estado==='reprogramado'||s.estado==='permiso';
+  // Autovalidación de la propia psicóloga: marca si ELLA atendió o no a
+  // este paciente, aparte de lo que ya puso recepción en "estado" - nunca
+  // toca ese campo (sigue siendo responsabilidad exclusiva de recepción
+  // por el tema de cobros/saldo). Sirve para que gerencia pueda contrastar
+  // si lo que recepción registró coincide con lo que la psicóloga vivió.
+  var sinAutovalidacion=s.estado==='reprogramado'||s.estado==='permiso'||s.estado==='cancelado'||s.estado==='congelado';
+  var autoval='';
+  if(!sinAutovalidacion&&s.realId){
+    var epAsist=s.estadoPs==='asistio',epNo=s.estadoPs==='noasistio';
+    autoval='<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
+      +'<span style="font-size:10px;color:var(--muted);font-weight:700">¿TÚ LO ATENDISTE?</span>'
+      +'<button onclick="marcarAsistenciaPropia(\''+s.realId+'\',\'asistio\',this)" style="padding:4px 10px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;touch-action:manipulation;border:1px solid var(--green);background:'+(epAsist?'var(--green)':'transparent')+';color:'+(epAsist?'#fff':'var(--green)')+'">✅ Asistió</button>'
+      +'<button onclick="marcarAsistenciaPropia(\''+s.realId+'\',\'noasistio\',this)" style="padding:4px 10px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;touch-action:manipulation;border:1px solid var(--red);background:'+(epNo?'var(--red)':'transparent')+';color:'+(epNo?'#fff':'var(--red)')+'">❌ No asistió</button>'
+      +'</div>';
+  }
   return '<div class="ses" style="border-left-color:'+bc+';padding:12px">'
     +'<div style="display:flex;align-items:center;gap:8px">'
     +'<div style="flex:1">'
@@ -3099,7 +3117,23 @@ function cardSes(s){
     +'</div>'
     +(sinFicha?'':'<button onclick="window._openFicha('+n+')" style="padding:10px 14px;background:linear-gradient(135deg,#4a0e2e,#c2185b);color:#fff;border:none;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;touch-action:manipulation;flex-shrink:0">✍️ Llenar Ficha</button>')
     +'</div>'
+    +autoval
     +'</div>';
+}
+async function marcarAsistenciaPropia(realId,valor,btn){
+  if(btn){btn.disabled=true;}
+  try{
+    await sbPatch('sesiones',{estado_psicologa:valor},{id:'eq.'+realId});
+    var ses=PS.sesiones.find(function(x){return x.realId===realId;});
+    if(ses)ses.estadoPs=valor;
+    savePS();
+    renderHoy();
+  }catch(e){
+    console.error('[marcarAsistenciaPropia]',e);
+    showToast&&showToast('No se pudo guardar - revisa tu conexión','err');
+  }finally{
+    if(btn)btn.disabled=false;
+  }
 }
 
 
