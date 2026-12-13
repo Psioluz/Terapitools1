@@ -787,6 +787,7 @@ try{
     <div class="card-header">
       <div class="card-title">📚 Historial Clínico</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-outline btn-sm" id="histVolverBtn" style="display:none" onclick="volverDeHistorial()" title="Volver a donde estabas">⬅️ Volver</button>
         <select class="form-control" id="histPac" style="width:200px" onchange="onCambioHistPac()">
           <option value="">- Selecciona paciente -</option>
         </select>
@@ -1643,6 +1644,17 @@ function fechaLima(d){const l=new Date(_limaMs(d));return l.getUTCFullYear()+'-'
 function horaLima(d){const l=new Date(_limaMs(d));return String(l.getUTCHours()).padStart(2,'0')+':'+String(l.getUTCMinutes()).padStart(2,'0');}
 function today(){return fechaLima();}
 function fmtF(f){if(!f)return'-';const p=String(f).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:f;}
+// Igual que fmtF pero anteponiendo el día de la semana (ej. "Sábado
+// 12/12/2026") - solo se usa en el Historial Clínico, donde Gerencia pidió
+// ver el día sin tener que calcularlo a mano fila por fila.
+function fmtFDia(f){
+  if(!f)return'-';
+  const DIAS_SEMANA=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+  const p=String(f).split('-');
+  if(p.length!==3)return fmtF(f);
+  const d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));
+  return DIAS_SEMANA[d.getDay()]+' '+fmtF(f);
+}
 function nextId(arr){return arr.length?Math.max(0,...arr.map(x=>x.id||0))+1:1;}
 function getPac(id){return DB.pacientes.find(p=>p.id===id||p.nombre===id)||{nombre:(typeof id==='string'&&id)?id:'-',tel:'',terId:null,mod:'sesion',paq:0};}
 // DB.pacientes solo trae pacientes activos (cargarDesdeSB filtra
@@ -2165,6 +2177,15 @@ function showPage(name,el){
   const pg=document.getElementById('page-'+name);if(pg)pg.classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   if(el)el.classList.add('active');
+  // Si entra a Historial por el menú lateral (click real en el nav-item, no
+  // por el botón "Historial" de una fila de agenda/inicio), no hay a dónde
+  // "Volver" - se limpia cualquier destino viejo para que el botón no quede
+  // apuntando a una pantalla de una navegación anterior ya terminada.
+  if(name==='historial'&&el){
+    _histVolverA=null;
+    const btnVolver=document.getElementById('histVolverBtn');
+    if(btnVolver)btnVolver.style.display='none';
+  }
   document.getElementById('pageTitle').textContent=_PAGE_TITULOS[name]||name;
   document.getElementById('sidebar').classList.remove('open');
   const fn={dashboard:renderDashboard,agenda:renderAgenda,pacientes:renderPacientes,
@@ -2248,6 +2269,7 @@ function renderDashboard(){
           botonesAsistenciaHTML(s)+
           ((s.estado==='asistio'||s.estado==='tardanza')&&!pago&&s.tipo!=='llamada_maestra'?
             '<button class="btn btn-primary btn-sm" data-sid="'+s.id+'" onclick="btnAbrirPago(this)">💰 Cobrar</button>':'') +
+          '<button class="btn btn-outline btn-sm" onclick="irHistorialDesdeFila(\''+String(s.pacId).replace(/'/g,"\\'")+'\')">📚 Historial</button>'+
           '</div></div>';
       }).join('');
     }
@@ -2538,6 +2560,7 @@ function renderDiaSel(){
           '<button class="btn btn-outline btn-sm" onclick="reprogramar(\''+s.id+'\')">🔄 Reprogramar</button>':'') +
         ((s.estado==='asistio'||s.estado==='tardanza')&&!pago&&s.tipo!=='llamada_maestra'?
           '<button class="btn btn-primary btn-sm" onclick="abrirPago(\''+s.id+'\')">💰 Pago</button>':'') +
+        '<button class="btn btn-outline btn-sm" onclick="irHistorialDesdeFila(\''+String(s.pacId).replace(/'/g,"\\'")+'\')">📚 Historial</button>'+
         '</div></div></div>';
     }).join('');
 }
@@ -8839,7 +8862,7 @@ async function renderHistorial(){
           const total=s.pagosGrupo.reduce(function(a,p){return a+(p.monto||0);},0);
           const metodosTxt=s.pagosGrupo.map(function(p){return p.metodo+' S/'+p.monto;}).join(', ');
           const notasPagoSuelto=s.pagosGrupo.map(function(p){return p.notas||'';}).filter(Boolean).join(' · ');
-          return '<tr style="background:#f0fdf4"><td style="white-space:nowrap">'+fmtF(s.fecha)+'</td><td>-</td><td>-</td>'+
+          return '<tr style="background:#f0fdf4"><td style="white-space:nowrap">'+fmtFDia(s.fecha)+'</td><td>-</td><td>-</td>'+
             '<td><span style="color:var(--green);font-weight:700">Pago registrado</span></td>'+
             '<td><span class="badge bk" style="font-size:10px">'+s.concepto+'</span></td>'+
             // Un solo método: mostrar "Yape S/38" una sola vez arriba (en
@@ -8898,7 +8921,7 @@ async function renderHistorial(){
         // cupo se movió - no cuenta como una sesión más, así que no muestra
         // el contador "Paq X/Y", y la fila reprogramada se pinta distinta
         // para diferenciarla de un cupo activo.
-        return '<tr'+(esReprogFila?' style="background:var(--bg);opacity:.65"':'')+'><td style="white-space:nowrap">'+fmtF(s.fecha)+' <span style="color:var(--muted)">'+s.hora+'</span></td><td>'+psH.nombre.replace('Lic.','').trim()+'</td>'+
+        return '<tr'+(esReprogFila?' style="background:var(--bg);opacity:.65"':'')+'><td style="white-space:nowrap">'+fmtFDia(s.fecha)+' <span style="color:var(--muted)">'+s.hora+'</span></td><td>'+psH.nombre.replace('Lic.','').trim()+'</td>'+
           '<td>'+terBadge(terH)+'</td>'+
           '<td><span style="color:'+ec+';font-weight:700">'+estadoLabel(s.estado)+'</span></td>'+
           '<td><span class="badge bk" style="font-size:10px">'+((esReprogFila||s.estado==='permiso'||s.estado==='congelado')?'-':
@@ -9419,6 +9442,34 @@ function renderProximosDias(){
       '</div>';
   });
   el.innerHTML=h;
+}
+
+// Navegación rápida Agenda/Inicio -> Historial Clínico y "Volver" de regreso
+// a donde estaba la recepcionista (pedido de Gerencia: desde cada fila de
+// paciente agendado, un botón directo al historial, y desde el historial un
+// botón que regrese exactamente a esa misma pantalla, sin tener que volver
+// a buscar/filtrar nada).
+let _histVolverA=null;
+function irHistorialDesdeFila(nombrePac){
+  const pagActiva=document.querySelector('.page.active');
+  _histVolverA={pagina:pagActiva?pagActiva.id.replace('page-',''):'dashboard',scrollY:window.scrollY};
+  const btnVolver=document.getElementById('histVolverBtn');
+  if(btnVolver)btnVolver.style.display='inline-flex';
+  const pac=getPac(nombrePac);
+  abrirHistPac(pac&&pac.id?pac.id:nombrePac);
+}
+function volverDeHistorial(){
+  if(!_histVolverA){showPage('dashboard',document.querySelector('.nav-item'));return;}
+  const destino=_histVolverA.pagina;
+  const scrollY=_histVolverA.scrollY;
+  _histVolverA=null;
+  const btnVolver=document.getElementById('histVolverBtn');
+  if(btnVolver)btnVolver.style.display='none';
+  const navEl=Array.from(document.querySelectorAll('.nav-item')).find(function(n){
+    return(n.getAttribute('onclick')||'').indexOf("showPage('"+destino+"'")>-1;
+  });
+  showPage(destino,navEl);
+  setTimeout(function(){window.scrollTo(0,scrollY);},50);
 }
 
 // Abrir historial de paciente desde lista de pacientes
