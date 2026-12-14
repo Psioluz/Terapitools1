@@ -9861,9 +9861,18 @@ async function _marcarAsInterno(sesRef,nuevoEst){
         return;
       }
     }else{
-      var stCuota=_estadoSaldoPac(pac);
-      if(stCuota&&stCuota.tipo==='vencido'){
-        showToast('No se puede confirmar "Asistió": '+pac.nombre+' tiene una cuota vencida (S/'+stCuota.saldo+'). Registra el pago primero en Caja/Pagos.','error');
+      // Sesión suelta (no paquete): el bloqueo debe mirar ÚNICAMENTE el
+      // saldo de ESTA sesión puntual, no la deuda agregada de TODAS las
+      // sesiones sueltas del paciente (_estadoSaldoPac). Antes, con la
+      // auto-programación semanal generando varias sesiones sueltas por
+      // adelantado, un paciente podía tener 2+ sueltas sin pagar a la vez -
+      // si pagaba justo la de HOY pero otra de una semana anterior seguía
+      // pendiente, igual se bloqueaba "Asistió" de la de hoy por una deuda
+      // que no es la suya. Cada sesión suelta se cobra y se marca por
+      // separado, así que su propio saldo es lo único que debe decidir si
+      // se bloquea.
+      if((s.saldo||0)>0.004){
+        showToast('No se puede confirmar "Asistió": esta sesión tiene un saldo pendiente de S/'+s.saldo+'. Registra el pago primero en Caja/Pagos.','error');
         return;
       }
     }
