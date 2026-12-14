@@ -1186,6 +1186,11 @@ try{
         <select class="form-control" id="pg-pac" onchange="pgOnPaciente()"></select>
         <div id="pg-deuda-info" style="display:none;margin-top:6px;font-size:11.5px;padding:8px 10px;border-radius:8px"></div>
       </div>
+      <div class="form-group" id="pg-grp-pendientes" style="grid-column:1/-1;display:none">
+        <label class="form-label">¿Qué está pagando?</label>
+        <div id="pg-pendientes-rows" style="display:flex;flex-direction:column;gap:6px"></div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:4px">Las sesiones sueltas se cobran completas. En cuotas de paquete puedes ajustar el monto si es un pago parcial.</div>
+      </div>
       <div class="form-group" id="pg-grp-ajustePac" style="grid-column:1/-1;display:none">
         <label class="form-label">Paciente a quien se le dio el vuelto (opcional)</label>
         <select class="form-control" id="pg-ajustePaciente"></select>
@@ -6261,6 +6266,91 @@ function guardarPaciente(){
 
 
 
+function _itemsPendientesPago(pacNombre){
+  const items=[];
+  (DB.sesiones||[]).filter(function(s){
+    return s.pacId===pacNombre&&s.tipo!=='paquete'&&!(s._sb&&s._sb.programa_id)&&(s.saldo||0)>0.004;
+  }).sort(function(a,b){return((a.fecha||'')+(a.hora||'')).localeCompare((b.fecha||'')+(b.hora||''));})
+  .forEach(function(s){
+    items.push({clave:'s-'+s.id,tipo:'suelta',sesionId:s.id,sbId:(s._sb&&s._sb.id)||s.id,
+      label:fmtF(s.fecha)+' - '+(s.terNom||s.terId||'Sesión'),saldo:Math.round((s.saldo||0)*100)/100});
+  });
+  const progsActivos=(DB.programas||[]).filter(function(p){return p.paciente_nombre===pacNombre&&p.estado==='activo';});
+  progsActivos.forEach(function(prog){
+    (DB.sesiones||[]).filter(function(s){
+      return s._sb&&s._sb.programa_id===prog.id&&(s.saldo||0)>0.004;
+    }).sort(function(a,b){return((a.fecha||'')+(a.hora||'')).localeCompare((b.fecha||'')+(b.hora||''));})
+    .forEach(function(s){
+      items.push({clave:'c-'+s.id,tipo:'cuota',sesionId:s.id,sbId:(s._sb&&s._sb.id)||s.id,programaId:prog.id,
+        label:'Cuota '+(prog.paquete_nombre||'paquete')+' - '+fmtF(s.fecha),saldo:Math.round((s.saldo||0)*100)/100});
+    });
+  });
+  return items;
+}
+function pgRenderPendientes(pacNombre,preseleccionarSesionId){
+  const grp=document.getElementById('pg-grp-pendientes');
+  const cont=document.getElementById('pg-pendientes-rows');
+  const elMonto=document.getElementById('pg-monto');
+  if(!grp||!cont||!elMonto)return;
+  const items=pacNombre?_itemsPendientesPago(pacNombre):[];
+  if(!items.length){
+    grp.style.display='none';cont.innerHTML='';
+    elMonto.readOnly=false;elMonto.style.background='';
+    return;
+  }
+  grp.style.display='block';
+  cont.innerHTML=items.map(function(it){
+    const marcado=preseleccionarSesionId?it.sesionId===preseleccionarSesionId:items.length===1;
+    const montoInput=it.tipo==='cuota'?
+      '<input type="number" class="form-control pg-pend-monto" data-clave="'+it.clave+'" style="width:90px;font-size:12px;padding:4px 6px" min="0" max="'+it.saldo+'" value="'+(marcado?it.saldo:'')+'" oninput="pgRecalcularMontoDesdePendientes()">':
+      '<span style="font-weight:800;color:var(--green);min-width:70px;text-align:right">S/'+it.saldo+'</span>';
+    return '<label style="display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 8px;background:var(--bg);border-radius:8px;cursor:pointer">'+
+      '<input type="checkbox" class="pg-pend-chk" data-clave="'+it.clave+'" data-saldo="'+it.saldo+'" data-tipo="'+it.tipo+'" '+(marcado?'checked':'')+' onchange="pgTogglePendiente(this)" style="width:15px;height:15px">'+
+      '<span style="flex:1">'+it.label+'</span>'+montoInput+'</label>';
+  }).join('');
+  elMonto.readOnly=true;elMonto.style.background='#f3f4f6';
+  pgRecalcularMontoDesdePendientes();
+}
+function pgTogglePendiente(chk){
+  if(chk.dataset.tipo==='cuota'){
+    const fila=chk.closest('label');
+    const inp=fila&&fila.querySelector('.pg-pend-monto');
+    if(inp&&chk.checked&&!parseFloat(inp.value))inp.value=chk.dataset.saldo;
+  }
+  pgRecalcularMontoDesdePendientes();
+}
+function pgRecalcularMontoDesdePendientes(){
+  let total=0;
+  document.querySelectorAll('.pg-pend-chk').forEach(function(chk){
+    if(!chk.checked)return;
+    if(chk.dataset.tipo==='suelta'){total+=parseFloat(chk.dataset.saldo)||0;return;}
+    const fila=chk.closest('label');
+    const inp=fila&&fila.querySelector('.pg-pend-monto');
+    total+=parseFloat(inp&&inp.value)||0;
+  });
+  total=Math.round(total*100)/100;
+  const elMonto=document.getElementById('pg-monto');
+  if(elMonto){elMonto.value=total||'';pgMontoManual();}
+}
+function pgItemsSeleccionados(pacNombre){
+  const grp=document.getElementById('pg-grp-pendientes');
+  if(!grp||grp.style.display==='none')return[];
+  const items=_itemsPendientesPago(pacNombre);
+  const porClave={};items.forEach(function(it){porClave[it.clave]=it;});
+  const out=[];
+  document.querySelectorAll('.pg-pend-chk').forEach(function(chk){
+    if(!chk.checked)return;
+    const it=porClave[chk.dataset.clave];if(!it)return;
+    let aporte=it.saldo;
+    if(it.tipo==='cuota'){
+      const fila=chk.closest('label');
+      const inp=fila&&fila.querySelector('.pg-pend-monto');
+      aporte=Math.max(0,Math.min(it.saldo,parseFloat(inp&&inp.value)||0));
+    }
+    if(aporte>0)out.push(Object.assign({},it,{aporte:aporte}));
+  });
+  return out;
+}
 function abrirPago(sesId){
   const ses=DB.sesiones.find(s=>s.id===sesId);if(!ses)return;
   
@@ -6312,8 +6402,8 @@ function abrirPago(sesId){
   document.getElementById('pg-fecha').value=today();
   document.getElementById('pg-monto').value=ses.saldo||ses.costoTotal||0;
   pgInicializarMetodos(document.getElementById('pg-monto').value);
-  
-  
+  pgRenderPendientes(pacPreSel?pacPreSel.nombre:ses.pacId,ses.id);
+
   
   
   
@@ -6381,6 +6471,7 @@ function abrirModalPagoGenerico(){
   document.getElementById('pg-fecha').value=today();
   document.getElementById('pg-monto').value='';
   pgInicializarMetodos('');
+  pgRenderPendientes(null,null);
   document.getElementById('pg-concepto').value='';
   const elPgNotas=document.getElementById('pg-notas');if(elPgNotas)elPgNotas.value='';
   const elDeudaInfo=document.getElementById('pg-deuda-info');if(elDeudaInfo)elDeudaInfo.style.display='none';
@@ -6423,13 +6514,9 @@ async function pgOnPaciente(){
   const elMonto=document.getElementById('pg-monto');
   const elConcepto=document.getElementById('pg-concepto');
   if(!info||!elMonto||!elConcepto)return;
-  if(!pacId){info.style.display='none';return;}
+  if(!pacId){info.style.display='none';pgRenderPendientes(null,null);return;}
   const pac=getPac(pacId);
-  
-  
-  
-  
-  
+  pgRenderPendientes(pac.nombre,null);
   let prog=null;
   try{
     const progs=await sbGet('programas_paciente',{paciente_nombre:'eq.'+pac.nombre,sede:_filtroSedeSb(pac.nombre),estado:'eq.activo',select:'*'});
@@ -6455,49 +6542,52 @@ async function pgOnPaciente(){
       cuotaPend=pend&&pend[0]?{saldo:pend[0].saldo,fecha:pend[0].fecha}:null;
     }catch(e){console.error('[pgOnPaciente cuota]',e);}
   }
-  if(document.getElementById('pg-pac')?.value!==pacId)return; 
+  if(document.getElementById('pg-pac')?.value!==pacId)return;
   const deudaSuelta=_saldoSueltoReal(pac);
   info.style.display='block';
-  
-  
-  
-  
+  const pickerActivo=document.getElementById('pg-grp-pendientes')?.style.display==='block';
   if(deudaSuelta>0){
     info.style.background='#fff7ed';info.style.color='#9a3412';
     info.innerHTML='⚠️ Debe actualmente: <b>S/'+deudaSuelta+'</b> (sesiones sueltas, sin paquete)'+
       (cuotaPend?' - ademas tiene una cuota pendiente de <b>S/'+cuotaPend.saldo+'</b> en el paquete <b>'+(prog.paquete_nombre||'Paquete')+'</b> (sesión del '+fmtF(cuotaPend.fecha)+').':
         (prog?' - ademas tiene el paquete activo <b>'+(prog.paquete_nombre||'Paquete')+'</b>, sin cuota pendiente por ahora.':''));
-    elConcepto.value='Pago de sesión';
-    elMonto.value=deudaSuelta;
-    pgInicializarMetodos(elMonto.value);
+    if(!pickerActivo){
+      elConcepto.value='Pago de sesión';
+      elMonto.value=deudaSuelta;
+      pgInicializarMetodos(elMonto.value);
+    }
     return;
   }
   if(cuotaPend){
     info.style.background='#fff7ed';info.style.color='#9a3412';
     info.innerHTML='📦 Paquete activo: <b>'+(prog.paquete_nombre||'Paquete')+'</b> - Cuota pendiente: <b>S/'+cuotaPend.saldo+'</b> (sesión del '+fmtF(cuotaPend.fecha)+')';
-    elConcepto.value='Cuota '+(prog.paquete_nombre||'paquete');
-    elMonto.value=cuotaPend.saldo;
-    pgInicializarMetodos(elMonto.value);
+    if(!pickerActivo){
+      elConcepto.value='Cuota '+(prog.paquete_nombre||'paquete');
+      elMonto.value=cuotaPend.saldo;
+      pgInicializarMetodos(elMonto.value);
+    }
     return;
   }
   if(prog){
     info.style.background='#f0fdf4';info.style.color='#166534';
     info.innerHTML='📦 Paquete activo: <b>'+(prog.paquete_nombre||'Paquete')+'</b> - sin cuota pendiente por ahora.';
-    elConcepto.value='Adelanto '+(prog.paquete_nombre||'paquete');
-    elMonto.value='';
-    pgInicializarMetodos(elMonto.value);
+    if(!pickerActivo){
+      elConcepto.value='Adelanto '+(prog.paquete_nombre||'paquete');
+      elMonto.value='';
+      pgInicializarMetodos(elMonto.value);
+    }
     return;
   }
   if(deudaSuelta<0){
     info.style.background='#eff6ff';info.style.color='#1e40af';
     info.innerHTML='💙 Tiene un crédito a favor de S/'+(-deudaSuelta)+'.';
-    elConcepto.value='';elMonto.value='';
+    if(!pickerActivo){elConcepto.value='';elMonto.value='';}
   }else{
     info.style.background='#f0fdf4';info.style.color='#166534';
     info.innerHTML='✅ Sin deuda pendiente registrada. Si es un adelanto, indica el concepto.';
-    elConcepto.value='';elMonto.value='';
+    if(!pickerActivo){elConcepto.value='';elMonto.value='';}
   }
-  pgInicializarMetodos(elMonto.value);
+  if(!pickerActivo)pgInicializarMetodos(elMonto.value);
 }
 
 
@@ -6652,22 +6742,47 @@ async function _guardarPagoInterno(){
   
   
   
-  const sesPagada=_pagoSesionId?DB.sesiones.find(s=>s.id===_pagoSesionId):null;
-  
-  
-  
-  
-  
-  
-  
+  const itemsPicker=pgItemsSeleccionados(pac.nombre);
+  const itemUnico=itemsPicker.length===1?itemsPicker[0]:null;
+  const sesPagada=_pagoSesionId?DB.sesiones.find(s=>s.id===_pagoSesionId):
+    (itemUnico?DB.sesiones.find(s=>s.id===itemUnico.sesionId):null);
   if(sesPagada&&pac.nombre!==sesPagada.pacId){
     showToast('❌ El paciente seleccionado ('+pac.nombre+') no coincide con la sesión que se está cobrando ('+sesPagada.pacId+'). Vuelve a abrir "Cobrar" desde la fila correcta.','error');
     return;
   }
   showToast('⏳ Registrando pago...');
   try{
-    
-    
+    if(itemsPicker.length>=2){
+      const metodoUnico=(pgObtenerMetodosPago()[0]||{metodo:'Efectivo'}).metodo;
+      const progsTocados={};
+      for(const it of itemsPicker){
+        const pagoRow={fecha:fecha,hora:hora,monto:it.aporte,metodo:metodoUnico,concepto:concepto,notas:notas,
+          paciente_nombre:pac.nombre,psicologa_nombre:ps.nombre||'',
+          sede:DB.sede,registrado_por:DB.usuario||'',sesion_id:it.sbId};
+        if(it.tipo==='cuota')pagoRow.programa_id=it.programaId;
+        await sbPost('pagos',pagoRow);
+        const sesRows=await sbGet('sesiones',{id:'eq.'+it.sbId,select:'saldo'});
+        const saldoActual=(sesRows&&sesRows[0]&&parseFloat(sesRows[0].saldo))||0;
+        const saldoNuevo=Math.max(0,Math.round((saldoActual-it.aporte)*100)/100);
+        await sbPatch('sesiones',{saldo:saldoNuevo},{id:'eq.'+it.sbId});
+        if(it.tipo==='cuota')progsTocados[it.programaId]=(progsTocados[it.programaId]||0)+it.aporte;
+      }
+      for(const progId in progsTocados){
+        const progRows=await sbGet('programas_paciente',{id:'eq.'+progId,select:'*'});
+        const progRow=progRows&&progRows[0];
+        if(progRow){
+          const adelantoAcum=(progRow.adelanto_acumulado||0)+progsTocados[progId];
+          const saldoProgNuevo=Math.max(0,(progRow.costo_total||0)-adelantoAcum);
+          await sbPatch('programas_paciente',{adelanto_acumulado:adelantoAcum,saldo:saldoProgNuevo},{id:'eq.'+progId});
+        }
+      }
+      _pagoSesionId=null;
+      closeModal('modalPago');
+      showToast('✅ Pago S/'+monto+' ('+metodoUnico+') - '+pac.nombre+' repartido en '+itemsPicker.length+' sesiones/cuotas');
+      await cargarDesdeSB();
+      return;
+    }
+
     
     
     
