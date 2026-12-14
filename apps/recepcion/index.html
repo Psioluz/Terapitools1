@@ -1203,6 +1203,20 @@ try{
         <select class="form-control" id="pg-pac" onchange="pgOnPaciente()"></select>
         <div id="pg-deuda-info" style="display:none;margin-top:6px;font-size:11.5px;padding:8px 10px;border-radius:8px"></div>
       </div>
+      <!-- ¿Qué se está pagando? - lista las sesiones sueltas/consultas
+           pendientes de pago y, de los paquetes ACTIVOS, solo las cuotas ya
+           generadas (nunca el historial completo ni paquetes cerrados). Con
+           2+ pendientes, recepción elige cuáles cubre este pago (como un
+           banco eligiendo qué facturas pagar) en vez de que el sistema
+           adivine con una cascada silenciosa - así cada pago queda
+           vinculado exactamente a lo que de verdad cubrió. Con 1 sola
+           pendiente se marca sola; con 0, el formulario queda igual que
+           antes (monto libre). -->
+      <div class="form-group" id="pg-grp-pendientes" style="grid-column:1/-1;display:none">
+        <label class="form-label">¿Qué está pagando?</label>
+        <div id="pg-pendientes-rows" style="display:flex;flex-direction:column;gap:6px"></div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:4px">Las sesiones sueltas se cobran completas. En cuotas de paquete puedes ajustar el monto si es un pago parcial.</div>
+      </div>
       <div class="form-group" id="pg-grp-ajustePac" style="grid-column:1/-1;display:none">
         <label class="form-label">Paciente a quien se le dio el vuelto (opcional)</label>
         <select class="form-control" id="pg-ajustePaciente"></select>
@@ -6303,6 +6317,115 @@ function guardarPaciente(){
 // ══════════════════════════════════════════════════
 //  PAGOS
 // ══════════════════════════════════════════════════
+// Lista de pendientes de pago de un paciente, acotada a lo que de verdad
+// se le puede estar cobrando AHORA - nunca años de historial:
+//  - sesiones sueltas/consultas/evaluaciones/etc. (tipo!=='paquete') con
+//    saldo pendiente, de cualquier fecha (una suelta vieja sin pagar sigue
+//    pendiente hasta que se cobre o se perdone).
+//  - de los paquetes ACTIVOS del paciente (nunca uno ya completado o
+//    cancelado), solo las cuotas-checkpoint que YA EXISTEN como sesión
+//    con saldo>0 - nunca cuotas futuras que ni siquiera se generaron.
+// Cada item trae sesionId/programaId para vincular el pago exactamente
+// ahí al guardar, en vez de una cascada que adivina.
+function _itemsPendientesPago(pacNombre){
+  const items=[];
+  (DB.sesiones||[]).filter(function(s){
+    return s.pacId===pacNombre&&s.tipo!=='paquete'&&!(s._sb&&s._sb.programa_id)&&(s.saldo||0)>0.004;
+  }).sort(function(a,b){return((a.fecha||'')+(a.hora||'')).localeCompare((b.fecha||'')+(b.hora||''));})
+  .forEach(function(s){
+    items.push({clave:'s-'+s.id,tipo:'suelta',sesionId:s.id,sbId:(s._sb&&s._sb.id)||s.id,
+      label:fmtF(s.fecha)+' - '+(s.terNom||s.terId||'Sesión'),saldo:Math.round((s.saldo||0)*100)/100});
+  });
+  const progsActivos=(DB.programas||[]).filter(function(p){return p.paciente_nombre===pacNombre&&p.estado==='activo';});
+  progsActivos.forEach(function(prog){
+    (DB.sesiones||[]).filter(function(s){
+      return s._sb&&s._sb.programa_id===prog.id&&(s.saldo||0)>0.004;
+    }).sort(function(a,b){return((a.fecha||'')+(a.hora||'')).localeCompare((b.fecha||'')+(b.hora||''));})
+    .forEach(function(s){
+      items.push({clave:'c-'+s.id,tipo:'cuota',sesionId:s.id,sbId:(s._sb&&s._sb.id)||s.id,programaId:prog.id,
+        label:'Cuota '+(prog.paquete_nombre||'paquete')+' - '+fmtF(s.fecha),saldo:Math.round((s.saldo||0)*100)/100});
+    });
+  });
+  return items;
+}
+// Pinta el picker "¿Qué está pagando?" - con 2+ pendientes, recepción
+// elige cuáles cubre este pago (checkbox); con exactamente 1, se marca
+// sola (mismo comportamiento de antes, sin un paso extra de más); con 0,
+// el picker se oculta entero y el monto vuelve a ser libre (casos fuera
+// de este alcance, ej. un adelanto de un paquete recién creado).
+function pgRenderPendientes(pacNombre,preseleccionarSesionId){
+  const grp=document.getElementById('pg-grp-pendientes');
+  const cont=document.getElementById('pg-pendientes-rows');
+  const elMonto=document.getElementById('pg-monto');
+  if(!grp||!cont||!elMonto)return;
+  const items=pacNombre?_itemsPendientesPago(pacNombre):[];
+  if(!items.length){
+    grp.style.display='none';cont.innerHTML='';
+    elMonto.readOnly=false;elMonto.style.background='';
+    return;
+  }
+  grp.style.display='block';
+  cont.innerHTML=items.map(function(it){
+    const marcado=preseleccionarSesionId?it.sesionId===preseleccionarSesionId:items.length===1;
+    const montoInput=it.tipo==='cuota'?
+      '<input type="number" class="form-control pg-pend-monto" data-clave="'+it.clave+'" style="width:90px;font-size:12px;padding:4px 6px" min="0" max="'+it.saldo+'" value="'+(marcado?it.saldo:'')+'" oninput="pgRecalcularMontoDesdePendientes()">':
+      '<span style="font-weight:800;color:var(--green);min-width:70px;text-align:right">S/'+it.saldo+'</span>';
+    return '<label style="display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 8px;background:var(--bg);border-radius:8px;cursor:pointer">'+
+      '<input type="checkbox" class="pg-pend-chk" data-clave="'+it.clave+'" data-saldo="'+it.saldo+'" data-tipo="'+it.tipo+'" '+(marcado?'checked':'')+' onchange="pgTogglePendiente(this)" style="width:15px;height:15px">'+
+      '<span style="flex:1">'+it.label+'</span>'+montoInput+'</label>';
+  }).join('');
+  elMonto.readOnly=true;elMonto.style.background='#f3f4f6';
+  pgRecalcularMontoDesdePendientes();
+}
+// Al (des)marcar una sesión SUELTA, su aporte es todo o nada (se cobra
+// completa, no admite montos parciales) - al marcar una CUOTA, se deja el
+// input de monto ya listo con su saldo pendiente como sugerencia, pero
+// editable para un pago parcial (igual que siempre se pudo hacer).
+function pgTogglePendiente(chk){
+  if(chk.dataset.tipo==='cuota'){
+    const fila=chk.closest('label');
+    const inp=fila&&fila.querySelector('.pg-pend-monto');
+    if(inp&&chk.checked&&!parseFloat(inp.value))inp.value=chk.dataset.saldo;
+  }
+  pgRecalcularMontoDesdePendientes();
+}
+function pgRecalcularMontoDesdePendientes(){
+  let total=0;
+  document.querySelectorAll('.pg-pend-chk').forEach(function(chk){
+    if(!chk.checked)return;
+    if(chk.dataset.tipo==='suelta'){total+=parseFloat(chk.dataset.saldo)||0;return;}
+    const fila=chk.closest('label');
+    const inp=fila&&fila.querySelector('.pg-pend-monto');
+    total+=parseFloat(inp&&inp.value)||0;
+  });
+  total=Math.round(total*100)/100;
+  const elMonto=document.getElementById('pg-monto');
+  if(elMonto){elMonto.value=total||'';pgMontoManual();}
+}
+// Items realmente marcados en el picker, con el aporte final de cada uno -
+// lo que usa _guardarPagoInterno para vincular el pago exacto a cada
+// sesión/cuota en vez de una cascada que adivina. Vacío si el picker está
+// oculto (0 pendientes) - ahí _guardarPagoInterno sigue el camino de
+// siempre, sin tocar este flujo nuevo.
+function pgItemsSeleccionados(pacNombre){
+  const grp=document.getElementById('pg-grp-pendientes');
+  if(!grp||grp.style.display==='none')return[];
+  const items=_itemsPendientesPago(pacNombre);
+  const porClave={};items.forEach(function(it){porClave[it.clave]=it;});
+  const out=[];
+  document.querySelectorAll('.pg-pend-chk').forEach(function(chk){
+    if(!chk.checked)return;
+    const it=porClave[chk.dataset.clave];if(!it)return;
+    let aporte=it.saldo;
+    if(it.tipo==='cuota'){
+      const fila=chk.closest('label');
+      const inp=fila&&fila.querySelector('.pg-pend-monto');
+      aporte=Math.max(0,Math.min(it.saldo,parseFloat(inp&&inp.value)||0));
+    }
+    if(aporte>0)out.push(Object.assign({},it,{aporte:aporte}));
+  });
+  return out;
+}
 function abrirPago(sesId){
   const ses=DB.sesiones.find(s=>s.id===sesId);if(!ses)return;
   // Aviso en el título (fecha en "Cobrar - Nombre (fecha)") no bastó: la
@@ -6354,6 +6477,10 @@ function abrirPago(sesId){
   document.getElementById('pg-fecha').value=today();
   document.getElementById('pg-monto').value=ses.saldo||ses.costoTotal||0;
   pgInicializarMetodos(document.getElementById('pg-monto').value);
+  // Ofrece el picker de pendientes con ESTA sesión ya marcada - si el
+  // paciente tiene además otras sueltas/cuotas pendientes, recepción puede
+  // sumarlas al mismo pago en vez de abrir "Cobrar" varias veces.
+  pgRenderPendientes(pacPreSel?pacPreSel.nombre:ses.pacId,ses.id);
   // Cada tipo de sesión suelta tiene su propio texto ("Pago de consulta",
   // "Pago de evaluación", "Pago de informe", etc.) en vez del genérico
   // "Sesión" para todas por igual, que no se entendía al toque en el
@@ -6423,6 +6550,7 @@ function abrirModalPagoGenerico(){
   document.getElementById('pg-fecha').value=today();
   document.getElementById('pg-monto').value='';
   pgInicializarMetodos('');
+  pgRenderPendientes(null,null);
   document.getElementById('pg-concepto').value='';
   const elPgNotas=document.getElementById('pg-notas');if(elPgNotas)elPgNotas.value='';
   const elDeudaInfo=document.getElementById('pg-deuda-info');if(elDeudaInfo)elDeudaInfo.style.display='none';
@@ -6465,8 +6593,13 @@ async function pgOnPaciente(){
   const elMonto=document.getElementById('pg-monto');
   const elConcepto=document.getElementById('pg-concepto');
   if(!info||!elMonto||!elConcepto)return;
-  if(!pacId){info.style.display='none';return;}
+  if(!pacId){info.style.display='none';pgRenderPendientes(null,null);return;}
   const pac=getPac(pacId);
+  // Con 1+ pendientes, el picker manda sobre el monto (ver
+  // pgRenderPendientes) - las sugerencias de texto más abajo (deuda-info)
+  // siguen sirviendo como contexto, pero ya no pisan el monto que arma el
+  // picker.
+  pgRenderPendientes(pac.nombre,null);
   // Se consulta Supabase directo (no DB.programas/DB.sesiones, que pueden
   // estar desactualizados si el paquete se acaba de crear hace segundos)
   // para no sugerir "Adelanto" cuando en realidad ya hay una cuota
@@ -6500,6 +6633,10 @@ async function pgOnPaciente(){
   if(document.getElementById('pg-pac')?.value!==pacId)return; // cambió de paciente mientras cargaba
   const deudaSuelta=_saldoSueltoReal(pac);
   info.style.display='block';
+  // Con el picker visible (1+ pendientes), el monto/concepto ya los arma
+  // pgRenderPendientes según lo que recepción marque - este bloque solo
+  // sigue armando el texto informativo (deuda-info), nunca pisa el monto.
+  const pickerActivo=document.getElementById('pg-grp-pendientes')?.style.display==='block';
   // Si hay AMBAS deudas, se sugiere primero la sesión suelta - mismo
   // criterio que al guardar el pago (ver guardarPago): suele ser un
   // servicio ya atendido que toca cobrar ya, mientras la cuota del
@@ -6509,37 +6646,43 @@ async function pgOnPaciente(){
     info.innerHTML='⚠️ Debe actualmente: <b>S/'+deudaSuelta+'</b> (sesiones sueltas, sin paquete)'+
       (cuotaPend?' - ademas tiene una cuota pendiente de <b>S/'+cuotaPend.saldo+'</b> en el paquete <b>'+(prog.paquete_nombre||'Paquete')+'</b> (sesión del '+fmtF(cuotaPend.fecha)+').':
         (prog?' - ademas tiene el paquete activo <b>'+(prog.paquete_nombre||'Paquete')+'</b>, sin cuota pendiente por ahora.':''));
-    elConcepto.value='Pago de sesión';
-    elMonto.value=deudaSuelta;
-    pgInicializarMetodos(elMonto.value);
+    if(!pickerActivo){
+      elConcepto.value='Pago de sesión';
+      elMonto.value=deudaSuelta;
+      pgInicializarMetodos(elMonto.value);
+    }
     return;
   }
   if(cuotaPend){
     info.style.background='#fff7ed';info.style.color='#9a3412';
     info.innerHTML='📦 Paquete activo: <b>'+(prog.paquete_nombre||'Paquete')+'</b> - Cuota pendiente: <b>S/'+cuotaPend.saldo+'</b> (sesión del '+fmtF(cuotaPend.fecha)+')';
-    elConcepto.value='Cuota '+(prog.paquete_nombre||'paquete');
-    elMonto.value=cuotaPend.saldo;
-    pgInicializarMetodos(elMonto.value);
+    if(!pickerActivo){
+      elConcepto.value='Cuota '+(prog.paquete_nombre||'paquete');
+      elMonto.value=cuotaPend.saldo;
+      pgInicializarMetodos(elMonto.value);
+    }
     return;
   }
   if(prog){
     info.style.background='#f0fdf4';info.style.color='#166534';
     info.innerHTML='📦 Paquete activo: <b>'+(prog.paquete_nombre||'Paquete')+'</b> - sin cuota pendiente por ahora.';
-    elConcepto.value='Adelanto '+(prog.paquete_nombre||'paquete');
-    elMonto.value='';
-    pgInicializarMetodos(elMonto.value);
+    if(!pickerActivo){
+      elConcepto.value='Adelanto '+(prog.paquete_nombre||'paquete');
+      elMonto.value='';
+      pgInicializarMetodos(elMonto.value);
+    }
     return;
   }
   if(deudaSuelta<0){
     info.style.background='#eff6ff';info.style.color='#1e40af';
     info.innerHTML='💙 Tiene un crédito a favor de S/'+(-deudaSuelta)+'.';
-    elConcepto.value='';elMonto.value='';
+    if(!pickerActivo){elConcepto.value='';elMonto.value='';}
   }else{
     info.style.background='#f0fdf4';info.style.color='#166534';
     info.innerHTML='✅ Sin deuda pendiente registrada. Si es un adelanto, indica el concepto.';
-    elConcepto.value='';elMonto.value='';
+    if(!pickerActivo){elConcepto.value='';elMonto.value='';}
   }
-  pgInicializarMetodos(elMonto.value);
+  if(!pickerActivo)pgInicializarMetodos(elMonto.value);
 }
 
 // Aplica `montoDisponible` en cascada sobre las cuotas-checkpoint
@@ -6691,10 +6834,18 @@ async function _guardarPagoInterno(){
   const pac=getPac(pacId);const ps=getPs(psId);
   const n=new Date();
   const hora=horaLima(n);
+  // Items marcados en el picker "¿Qué está pagando?" (vacío si no hay
+  // pendientes - ver pgRenderPendientes). Con exactamente 1, se usa como
+  // la sesión/cuota exacta a pagar (reemplaza la adivinanza por cascada
+  // del flujo genérico de antes). Con 2+, más abajo se guarda una fila de
+  // "pagos" por cada una, cada una vinculada a su propia sesión/cuota.
+  const itemsPicker=pgItemsSeleccionados(pac.nombre);
+  const itemUnico=itemsPicker.length===1?itemsPicker[0]:null;
   // Si "Cobrar" se abrió desde una fila puntual, sabemos EXACTAMENTE qué
   // sesión/cuota se está pagando - evita adivinar por fecha o, peor,
   // aplicar el pago a todas las cuotas pendientes del paquete a la vez.
-  const sesPagada=_pagoSesionId?DB.sesiones.find(s=>s.id===_pagoSesionId):null;
+  const sesPagada=_pagoSesionId?DB.sesiones.find(s=>s.id===_pagoSesionId):
+    (itemUnico?DB.sesiones.find(s=>s.id===itemUnico.sesionId):null);
   // Red de seguridad: si "Cobrar" se abrió desde una sesión puntual, el
   // paciente del formulario DEBE ser el mismo de esa sesión - si no
   // coincide (el <select> no se preseleccionó bien, o alguien lo cambió a
@@ -6708,6 +6859,43 @@ async function _guardarPagoInterno(){
   }
   showToast('⏳ Registrando pago...');
   try{
+    if(itemsPicker.length>=2){
+      // Pago que cubre varias sesiones/cuotas elegidas a mano en el picker
+      // a la vez - una fila en "pagos" POR CADA item, cada una con su
+      // propio monto y vinculada exacta a su sesión/cuota (sesion_id, y
+      // programa_id si es cuota de paquete), en vez de una cascada que
+      // reparte a ciegas y solo deja rastro de UNA de ellas. Con 2+ items
+      // el pago va en un solo método - dividir por método Y por item a la
+      // vez no está soportado en esta primera versión.
+      const metodoUnico=(pgObtenerMetodosPago()[0]||{metodo:'Efectivo'}).metodo;
+      const progsTocados={};
+      for(const it of itemsPicker){
+        const pagoRow={fecha:fecha,hora:hora,monto:it.aporte,metodo:metodoUnico,concepto:concepto,notas:notas,
+          paciente_nombre:pac.nombre,psicologa_nombre:ps.nombre||'',
+          sede:DB.sede,registrado_por:DB.usuario||'',sesion_id:it.sbId};
+        if(it.tipo==='cuota')pagoRow.programa_id=it.programaId;
+        await sbPost('pagos',pagoRow);
+        const sesRows=await sbGet('sesiones',{id:'eq.'+it.sbId,select:'saldo'});
+        const saldoActual=(sesRows&&sesRows[0]&&parseFloat(sesRows[0].saldo))||0;
+        const saldoNuevo=Math.max(0,Math.round((saldoActual-it.aporte)*100)/100);
+        await sbPatch('sesiones',{saldo:saldoNuevo},{id:'eq.'+it.sbId});
+        if(it.tipo==='cuota')progsTocados[it.programaId]=(progsTocados[it.programaId]||0)+it.aporte;
+      }
+      for(const progId in progsTocados){
+        const progRows=await sbGet('programas_paciente',{id:'eq.'+progId,select:'*'});
+        const progRow=progRows&&progRows[0];
+        if(progRow){
+          const adelantoAcum=(progRow.adelanto_acumulado||0)+progsTocados[progId];
+          const saldoProgNuevo=Math.max(0,(progRow.costo_total||0)-adelantoAcum);
+          await sbPatch('programas_paciente',{adelanto_acumulado:adelantoAcum,saldo:saldoProgNuevo},{id:'eq.'+progId});
+        }
+      }
+      _pagoSesionId=null;
+      closeModal('modalPago');
+      showToast('✅ Pago S/'+monto+' ('+metodoUnico+') - '+pac.nombre+' repartido en '+itemsPicker.length+' sesiones/cuotas');
+      await cargarDesdeSB();
+      return;
+    }
     // Un método (caso normal) o varios (pago dividido, ej. parte efectivo +
     // parte Yape) - se crea una fila en "pagos" por cada método, todas
     // atadas a la misma sesión/paquete; el resto de la lógica (cascada de
