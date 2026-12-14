@@ -4436,8 +4436,12 @@ async function generarSesionesRecurrentes(o){
     intentos++;
     fecha.setDate(fecha.getDate()+7);
     const fStr=fechaLima(fecha);
-    const fer=feriadoDe(fStr);
-    if(fer&&fer.tipo_gestion==='no_laborable'){saltadas.push(fmtF(fStr)+' (feriado)');continue;}
+    // Un feriado YA NO salta la fecha ni estira el paquete más semanas de
+    // las contratadas - al paciente le toca su sesión ese mismo día según
+    // su cronograma (queda visible en la agenda para que recepción decida
+    // qué hacer con ella), y el paquete sigue teniendo exactamente las
+    // sesiones que contrató, nunca una de más al final por haber saltado
+    // el feriado.
     if(await _psOcupadaEnFechaHora(psNombre,fStr,o.hora)){
       saltadas.push(fmtF(fStr)+' (horario ocupado)');continue;
     }
@@ -4766,7 +4770,8 @@ async function reemplazarPendientesPaquete(){
 // desde fechaInicio, y las va intercalando en orden cronológico real
 // entre todas las filas hasta juntar exactamente totalSesiones - así el
 // paquete se reparte solo entre las terapias, sin pedir cuántas sesiones
-// le tocan a cada una. Salta feriados no laborables y horarios ya
+// le tocan a cada una. Ya no salta feriados no laborables (la sesión cae
+// igual ese día, visible en agenda) - sí salta horarios ya
 // ocupados de esa psicóloga (corriendo esa fila una semana más).
 function simularCalendarioPaquete(filas,fechaInicioStr,totalSesiones){
   const diaIdx={};diaFull.forEach(function(d,i){diaIdx[d]=i;});
@@ -4802,10 +4807,10 @@ function simularCalendarioPaquete(filas,fechaInicioStr,totalSesiones){
     const f=filas[minIdx],d=cursors[minIdx];
     const fStr=fechaLima(d);
     const key=f.psicologa.nombre+'|'+fStr+'|'+f.hora;
-    const fer=feriadoDe(fStr);
-    if(fer&&fer.tipo_gestion==='no_laborable'){
-      saltadas.push(fmtF(fStr)+' '+f.hora+' - '+f.terapia+' (feriado)');
-    }else if(ocupados[key]){
+    // Mismo criterio que generarSesionesRecurrentes: un feriado ya no salta
+    // la fecha - la sesión cae ese mismo día según el cronograma en vez de
+    // estirar el paquete una semana más.
+    if(ocupados[key]){
       saltadas.push(fmtF(fStr)+' '+f.hora+' - '+f.terapia+' (horario ocupado)');
     }else{
       eventos.push({filaIdx:minIdx,fecha:fStr,hora:f.hora});
@@ -8821,7 +8826,16 @@ function renderAgendaViaDia(fecha){
   const det=document.getElementById('agendaDetalle');if(det){det.style.display='none';det.innerHTML='';}
   grid.style.gridTemplateColumns='1fr';
   const fer=feriadoDe(fecha);
-  if(fer&&fer.tipo_gestion==='no_laborable'){
+  // Un feriado ya no oculta la agenda entera: si a algún paciente le tocaba
+  // su sesión recurrente justo ese día (paquete o suelta), debe seguir
+  // apareciendo ahí - antes el banner de "no se trabaja" tapaba cualquier
+  // sesión que de verdad existiera para esa fecha, aunque el sistema sí la
+  // hubiera generado (pasó con el 25/12 y 01/01: las sesiones de varios
+  // pacientes quedaban invisibles en la agenda pese a estar programadas).
+  // Solo se muestra el aviso de "no hay nada" cuando de verdad no hay
+  // ninguna sesión agendada ese día.
+  const hayAlgunaSesionEseDia=(DB.sesiones||[]).some(function(s){return s.fecha===fecha&&_sesEsVisibleEnAgenda(s);});
+  if(fer&&fer.tipo_gestion==='no_laborable'&&!hayAlgunaSesionEseDia){
     grid.innerHTML='<div style="background:var(--sidebar);color:#fff;padding:14px 18px">'+
       '<span style="font-size:14px;font-weight:800">📅 '+fmtF(fecha)+'</span></div>'+
       '<div style="padding:30px 20px;text-align:center">'+
@@ -8831,13 +8845,15 @@ function renderAgendaViaDia(fecha){
       '</div>';
     return;
   }
+  const avisoFeriado=(fer&&fer.tipo_gestion==='no_laborable')?
+    '<div style="background:#fff7ed;color:#9a3412;padding:8px 18px;font-size:12px;font-weight:700">🎉 Feriado: '+(fer.descripcion||'')+' - estas sesiones ya estaban programadas para hoy, confirma con cada paciente si de verdad asistirá.</div>':'';
   const psicologas=filtPs?DB.psicologas.filter(p=>p.id===filtPs):DB.psicologas;
   if(!psicologas.length){
     grid.innerHTML='<div style="padding:20px;text-align:center;color:var(--muted)">Sin psicólogas.</div>';return;
   }
   let h='<div style="background:var(--sidebar);color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between">'+
     '<span style="font-size:14px;font-weight:800">📅 '+fmtF(fecha)+'</span>'+
-    '<button class="btn btn-primary btn-sm" onclick="abrirModalAgendar(_agFechaSel,null)">+ Agendar</button></div>';
+    '<button class="btn btn-primary btn-sm" onclick="abrirModalAgendar(_agFechaSel,null)">+ Agendar</button></div>'+avisoFeriado;
   psicologas.forEach(function(ps){
     var sesPsic=DB.sesiones.filter(function(s){return s.fecha===fecha&&s.psId===ps.nombre&&_sesEsVisibleEnAgenda(s);});
     sesPsic.sort(function(a,b){return a.hora.localeCompare(b.hora);});
