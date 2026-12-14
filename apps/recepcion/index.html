@@ -4396,8 +4396,6 @@ async function generarSesionesRecurrentes(o){
     intentos++;
     fecha.setDate(fecha.getDate()+7);
     const fStr=fechaLima(fecha);
-    const fer=feriadoDe(fStr);
-    if(fer&&fer.tipo_gestion==='no_laborable'){saltadas.push(fmtF(fStr)+' (feriado)');continue;}
     if(await _psOcupadaEnFechaHora(psNombre,fStr,o.hora)){
       saltadas.push(fmtF(fStr)+' (horario ocupado)');continue;
     }
@@ -4762,10 +4760,7 @@ function simularCalendarioPaquete(filas,fechaInicioStr,totalSesiones){
     const f=filas[minIdx],d=cursors[minIdx];
     const fStr=fechaLima(d);
     const key=f.psicologa.nombre+'|'+fStr+'|'+f.hora;
-    const fer=feriadoDe(fStr);
-    if(fer&&fer.tipo_gestion==='no_laborable'){
-      saltadas.push(fmtF(fStr)+' '+f.hora+' - '+f.terapia+' (feriado)');
-    }else if(ocupados[key]){
+    if(ocupados[key]){
       saltadas.push(fmtF(fStr)+' '+f.hora+' - '+f.terapia+' (horario ocupado)');
     }else{
       eventos.push({filaIdx:minIdx,fecha:fStr,hora:f.hora});
@@ -8700,7 +8695,8 @@ function renderAgendaViaDia(fecha){
   const det=document.getElementById('agendaDetalle');if(det){det.style.display='none';det.innerHTML='';}
   grid.style.gridTemplateColumns='1fr';
   const fer=feriadoDe(fecha);
-  if(fer&&fer.tipo_gestion==='no_laborable'){
+  const hayAlgunaSesionEseDia=(DB.sesiones||[]).some(function(s){return s.fecha===fecha&&_sesEsVisibleEnAgenda(s);});
+  if(fer&&fer.tipo_gestion==='no_laborable'&&!hayAlgunaSesionEseDia){
     grid.innerHTML='<div style="background:var(--sidebar);color:#fff;padding:14px 18px">'+
       '<span style="font-size:14px;font-weight:800">📅 '+fmtF(fecha)+'</span></div>'+
       '<div style="padding:30px 20px;text-align:center">'+
@@ -8710,13 +8706,15 @@ function renderAgendaViaDia(fecha){
       '</div>';
     return;
   }
+  const avisoFeriado=(fer&&fer.tipo_gestion==='no_laborable')?
+    '<div style="background:#fff7ed;color:#9a3412;padding:8px 18px;font-size:12px;font-weight:700">🎉 Feriado: '+(fer.descripcion||'')+' - estas sesiones ya estaban programadas para hoy, confirma con cada paciente si de verdad asistirá.</div>':'';
   const psicologas=filtPs?DB.psicologas.filter(p=>p.id===filtPs):DB.psicologas;
   if(!psicologas.length){
     grid.innerHTML='<div style="padding:20px;text-align:center;color:var(--muted)">Sin psicólogas.</div>';return;
   }
   let h='<div style="background:var(--sidebar);color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between">'+
     '<span style="font-size:14px;font-weight:800">📅 '+fmtF(fecha)+'</span>'+
-    '<button class="btn btn-primary btn-sm" onclick="abrirModalAgendar(_agFechaSel,null)">+ Agendar</button></div>';
+    '<button class="btn btn-primary btn-sm" onclick="abrirModalAgendar(_agFechaSel,null)">+ Agendar</button></div>'+avisoFeriado;
   psicologas.forEach(function(ps){
     var sesPsic=DB.sesiones.filter(function(s){return s.fecha===fecha&&s.psId===ps.nombre&&_sesEsVisibleEnAgenda(s);});
     sesPsic.sort(function(a,b){return a.hora.localeCompare(b.hora);});
