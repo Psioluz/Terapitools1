@@ -154,7 +154,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .ag-head.hoy{background:var(--accent)}
 .ag-hora{background:#f8faff;border-top:1px solid #000;display:flex;align-items:center;
   justify-content:center;font-size:11.5px;font-weight:800;color:#000;min-height:46px;padding:0 4px}
-.ag-celda{border-top:1px solid #000;border-left:1px solid #000;min-height:54px;
+.ag-celda{position:relative;border-top:1px solid #000;border-left:1px solid #000;min-height:54px;
   padding:2px;cursor:pointer;transition:background .15s}
 .ag-celda:hover{background:#f0f4ff}
 .ag-chip{border-radius:4px;padding:3px 5px;font-size:10.5px;font-weight:700;color:#000;
@@ -1426,6 +1426,27 @@ try{
 </div>
 </div>
 
+<!-- MODAL NOTA SUELTA DE AGENDA (por horario, no ligada a una sesión) -->
+<div class="modal-overlay" id="modalNotaCelda">
+<div class="modal">
+  <div class="modal-header">
+    <div class="modal-title">📝 Nota de la Agenda</div>
+    <button class="modal-close" onclick="closeModal('modalNotaCelda')">✕</button>
+  </div>
+  <div class="modal-body">
+    <div id="nota-celda-info" style="background:#fffbeb;border-radius:10px;padding:10px;margin-bottom:14px;font-size:12.5px;color:#92400e;font-weight:700"></div>
+    <div class="form-group">
+      <label class="form-label">Nota</label>
+      <textarea class="form-control" id="nota-celda-texto" rows="4" placeholder="Ej. Licenciada llega tarde, confirmar con mamá..."></textarea>
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button class="btn btn-danger" id="nota-celda-btn-eliminar" style="display:none;margin-right:auto" onclick="eliminarNotaCelda()">🗑️ Eliminar</button>
+    <button class="btn btn-outline" onclick="closeModal('modalNotaCelda')">Cancelar</button>
+    <button class="btn btn-primary" onclick="guardarNotaCelda()">💾 Guardar</button>
+  </div>
+</div>
+</div>
 
 <div class="modal-overlay" id="modalCancelarSesion">
 <div class="modal">
@@ -2395,7 +2416,20 @@ function renderAgenda(){
       if(filtPsNom)sesList=sesList.filter(s=>s.psId===filtPsNom);
       const bgCelda=dia.f===_agFechaSel?'#eff6ff':dia.f===hoy?'#f0fdf4':'#fff';
       const noBordered=!hayHorario&&!sesList.length;
-      h+='<div class="ag-celda" style="background:'+bgCelda+';'+(noBordered?'opacity:.3;pointer-events:none':'')+'" onclick="clickCelda(\''+dia.f+'\',\''+slot+'\')">';
+      h+='<div class="ag-celda" style="background:'+bgCelda+';'+(noBordered?'opacity:.3;pointer-events:none;border:none':'')+'" onclick="clickCelda(\''+dia.f+'\',\''+slot+'\')">';
+      // Notas sueltas de la Agenda (gerencia pidió poder dejar una nota en
+      // cualquier horario, sin que esté ligada a ninguna sesión) - el
+      // lápiz/cuaderno queda SIEMPRE visible (tenue si no hay nota todavía,
+      // marcado si ya hay una) para que cualquiera sepa que ahí se puede
+      // dejar o leer una nota; el hover muestra el texto completo igual que
+      // los datos de una sesión.
+      if(!noBordered){
+        const notaCelda=(DB.notasAgenda||[]).find(function(n){return n.fecha===dia.f&&(n.hora||'').slice(0,5)===slot;});
+        h+='<span class="ag-nota-ico" title="'+(notaCelda?_escAttr(notaCelda.nota):'Agregar nota')+'" '+
+          'style="position:absolute;top:1px;left:2px;font-size:11px;line-height:1;cursor:pointer;z-index:3;'+
+          (notaCelda?'opacity:.95':'opacity:.3')+'" onclick="event.stopPropagation();abrirNotaCelda(\''+dia.f+'\',\''+slot+'\')">'+
+          (notaCelda?'🗒️':'📝')+'</span>';
+      }
       if(sesList.length){
         sesList.forEach(s=>{
           const pac=getPac(s.pacId);const ps=getPs(s.psId);const ter=getTer(s.terId);
@@ -2408,7 +2442,16 @@ function renderAgenda(){
           const esReprog=s.estado==='reprogramado';
           const esPermiso=s.estado==='permiso';
           const esLibre=esReprog||esPermiso;
-          const letra=esReprog?'R':esPermiso?'P':'';
+          // Esta misma celda puede ser el DESTINO de una reprogramación o un
+          // permiso anterior (ver reprogramaciones.fecha_nueva/hora_nueva) -
+          // antes solo se marcaba con R/P la sesión ORIGINAL que quedó
+          // libre, nunca la nueva sesión que resultó de eso, así que en la
+          // agenda no se podía distinguir a simple vista una reposición de
+          // una sesión agendada normal.
+          const repDestino=!esLibre&&(DB.reprogAgenda||[]).find(function(r){
+            return r.paciente_nombre===pac.nombre&&r.fecha_nueva===s.fecha&&(r.hora_nueva||'').slice(0,5)===s.hora;
+          });
+          const letra=esReprog?'R':esPermiso?'P':repDestino?(repDestino.tipo==='permiso'?'P':'R'):'';
           const bc=esLibre?'#94a3b8':colorPsAgenda(ps);
           const tc='#000';
           const bordeEstado=s.estado==='asistio'?'#059669':s.estado==='noasistio'?'#dc2626':'rgba(0,0,0,.45)';
@@ -2427,7 +2470,8 @@ function renderAgenda(){
           const titulo=esLlamadaMaestra?
             (pac.nombre+' · 📞 Llamada con maestra: '+(s.maestraNom||'-')+(s.maestraTel?' ('+s.maestraTel+')':'')+' · '+ps.nombre):
             (pac.nombre+' · '+ter.nombre+(progTxt?' · Paq'+progTxt:'')+' · '+ps.nombre+
-            (esReprog?' (reprogramado - horario libre)':esPermiso?' (permiso - horario libre)':'')+
+            (esReprog?' (reprogramado - horario libre)':esPermiso?' (permiso - horario libre)':
+             repDestino?(repDestino.tipo==='permiso'?' (reposición de un permiso)':' (reposición de una reprogramación)'):'')+
             (sinAdelantoSesion?' · sin adelanto':''));
           h+='<div class="ag-chip" style="position:relative;background:'+bcFinal+';color:'+tc+';border-left:3px solid '+bordeEstado+(esLibre?';opacity:.55;text-decoration:line-through':'')+patronRayas+'" title="'+titulo+'">'+
             (letra?'<span style="position:absolute;top:1px;right:2px;font-size:9px;font-weight:900;text-decoration:none">'+letra+'</span>':'')+
@@ -2459,6 +2503,52 @@ function renderAgenda(){
 function selDia(fecha){
   _agFechaSel=fecha;
   renderAgenda();
+}
+
+function _escAttr(s){return (s||'').toString().replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/\n/g,' ');}
+
+// ══ NOTA SUELTA DE AGENDA ══
+// Nota de Gerencia/Recepción sobre un horario puntual de la Agenda semanal,
+// sin ligarla a ninguna sesión (ej. "licenciada llega tarde", "confirmar
+// con mamá") - se guarda en su propia tabla (notas_agenda) porque ese
+// horario puede no tener ninguna sesión agendada todavía.
+let _notaCeldaCtx=null;
+function abrirNotaCelda(fecha,hora){
+  const existente=(DB.notasAgenda||[]).find(function(n){return n.fecha===fecha&&(n.hora||'').slice(0,5)===hora;});
+  _notaCeldaCtx={fecha:fecha,hora:hora,id:existente?existente.id:null};
+  const info=document.getElementById('nota-celda-info');
+  if(info)info.textContent=fmtF(fecha)+' - '+hora;
+  const txt=document.getElementById('nota-celda-texto');
+  if(txt)txt.value=existente?existente.nota:'';
+  const btnDel=document.getElementById('nota-celda-btn-eliminar');
+  if(btnDel)btnDel.style.display=existente?'inline-flex':'none';
+  openModal('modalNotaCelda');
+}
+async function guardarNotaCelda(){
+  if(!_notaCeldaCtx)return;
+  const texto=(document.getElementById('nota-celda-texto')?.value||'').trim();
+  if(!texto){showToast('Escribe una nota o cancela','error');return;}
+  try{
+    if(_notaCeldaCtx.id){
+      await sbPatch('notas_agenda',{nota:texto},{id:'eq.'+_notaCeldaCtx.id});
+    }else{
+      await sbPost('notas_agenda',{sede:DB.sede,fecha:_notaCeldaCtx.fecha,hora:_notaCeldaCtx.hora,
+        nota:texto,registrado_por:DB.usuario||''});
+    }
+    closeModal('modalNotaCelda');
+    showToast('📝 Nota guardada');
+    await cargarDesdeSB();
+  }catch(e){showToast('Error al guardar la nota: '+e.message,'error');console.error('[notaCelda]',e);}
+}
+async function eliminarNotaCelda(){
+  if(!_notaCeldaCtx||!_notaCeldaCtx.id)return;
+  if(!confirm('¿Eliminar esta nota?'))return;
+  try{
+    await sbDelete('notas_agenda',{id:'eq.'+_notaCeldaCtx.id});
+    closeModal('modalNotaCelda');
+    showToast('🗑️ Nota eliminada');
+    await cargarDesdeSB();
+  }catch(e){showToast('Error al eliminar la nota: '+e.message,'error');console.error('[notaCelda]',e);}
 }
 
 function clickCelda(fecha,hora){
@@ -8989,7 +9079,7 @@ async function renderHistorial(){
           const total=s.pagosGrupo.reduce(function(a,p){return a+(p.monto||0);},0);
           const metodosTxt=s.pagosGrupo.map(function(p){return p.metodo+' S/'+p.monto;}).join(', ');
           const notasPagoSuelto=s.pagosGrupo.map(function(p){return p.notas||'';}).filter(Boolean).join(' · ');
-          return '<tr style="background:#f0fdf4"><td style="white-space:nowrap">'+fmtFDia(s.fecha)+'</td><td>-</td><td>-</td>'+
+          return '<tr style="background:#f0fdf4;color:#000;font-weight:700"><td style="white-space:nowrap">'+fmtFDia(s.fecha)+'</td><td>-</td><td>-</td>'+
             '<td><span style="color:var(--green);font-weight:700">Pago registrado</span></td>'+
             '<td><span class="badge bk" style="font-size:10px">'+s.concepto+'</span></td>'+
             
@@ -9678,10 +9768,23 @@ async function cargarDesdeSB(silencioso) {
       
       
       sbGet('gastos',{sede:'eq.'+DB.sede,fecha:'gte.'+desdeCompleto,select:'*',order:'fecha.desc'}).catch(function(){return[];}),
-      sbGet('insumos',{sede:'eq.'+DB.sede,select:'*',order:'nombre.asc'}).catch(function(){return[];})
+      sbGet('insumos',{sede:'eq.'+DB.sede,select:'*',order:'nombre.asc'}).catch(function(){return[];}),
+      // Reprogramaciones/permisos de esta sede, para poder marcar en la
+      // Agenda semanal (con la misma letra R/P) no solo la sesión ORIGINAL
+      // que quedó libre, sino también la sesión NUEVA que resultó de eso
+      // (ver renderAgenda, repDestino) - aparte de DB.reprogramaciones, que
+      // Historial Clínico sobrescribe por paciente y no sirve para esto.
+      sbGet('reprogramaciones',{sede:'eq.'+DB.sede,fecha_nueva:'gte.'+desde,select:'*'}).catch(function(){return[];}),
+      // Notas sueltas que deja Gerencia/Recepción sobre un horario puntual
+      // de la Agenda semanal (ej. "licenciada llega tarde", "confirmar con
+      // mamá") - no están ligadas a ninguna sesión en particular, por eso
+      // van en su propia tabla en vez de en sesiones.notas.
+      sbGet('notas_agenda',{sede:'eq.'+DB.sede,fecha:'gte.'+desde,select:'*'}).catch(function(){return[];})
     ]);
     DB.avisosBot=res[9]||[];
     DB.fichasAyer=res[10]||[];
+    DB.reprogAgenda=res[13]||[];
+    DB.notasAgenda=res[14]||[];
     DB.gastos=(res[11]||[]).map(function(g){return{id:g.id,fecha:g.fecha,monto:g.monto||0,
       metodo:g.metodo_pago||'Efectivo',concepto:g.concepto||'',categoria:g.categoria||'',
       registradoPor:g.registrado_por||'',_sb:g};});
