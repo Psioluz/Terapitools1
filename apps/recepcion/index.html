@@ -2445,6 +2445,13 @@ function renderAgenda(){
       // ¿Alguna psicóloga trabaja en este slot este día?
       const psEnSlot=DB.psicologas.filter(ps=>{
         if(filtPs&&ps.id!==filtPs)return false;
+        // Una psicóloga multisede (ps.multisede) aparece en DB.psicologas de
+        // TODAS las sedes (ver sbGet 'psicologas' con or:sede.eq/es_multisede),
+        // pero su horario (inicio/fin/dias_trabajo) es el de su sede base - no
+        // existe un horario por sede. Sin este filtro, en la vista "-Todas-"
+        // su jornada completa "pintaba" de horario disponible TODAS las
+        // celdas de CUALQUIER otra sede, aunque ahí en realidad no trabaje.
+        if(!filtPs&&ps.multisede&&ps._sb&&ps._sb.sede&&ps._sb.sede!==DB.sede)return false;
         return horasPs(ps.id,dia.f).includes(slot);
       });
       const hayHorario=psEnSlot.length>0;
@@ -2462,9 +2469,9 @@ function renderAgenda(){
       if(!noBordered){
         const notaCelda=(DB.notasAgenda||[]).find(function(n){return n.fecha===dia.f&&(n.hora||'').slice(0,5)===slot;});
         h+='<span class="ag-nota-ico" title="'+(notaCelda?_escAttr(notaCelda.nota):'Agregar nota')+'" '+
-          'style="position:absolute;bottom:1px;right:1px;font-size:13px;line-height:1;cursor:pointer;z-index:5;'+
-          'background:#fff;border-radius:50%;width:16px;height:16px;display:flex;align-items:center;justify-content:center;'+
-          'box-shadow:0 0 0 1px rgba(0,0,0,.35)'+(notaCelda?'':';opacity:.75')+'" onclick="event.stopPropagation();abrirNotaCelda(\''+dia.f+'\',\''+slot+'\')">'+
+          'style="position:absolute;top:1px;right:1px;font-size:11px;line-height:1;cursor:pointer;z-index:5;'+
+          'background:#fff;border:1px solid rgba(0,0,0,.12);border-radius:50%;width:17px;height:17px;display:flex;align-items:center;justify-content:center;'+
+          'box-shadow:0 1px 3px rgba(0,0,0,.45)'+(notaCelda?'':';opacity:.8')+'" onclick="event.stopPropagation();abrirNotaCelda(\''+dia.f+'\',\''+slot+'\')">'+
           (notaCelda?'🗒️':'✏️')+'</span>';
       }
       if(sesList.length){
