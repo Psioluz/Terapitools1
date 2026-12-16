@@ -9260,7 +9260,14 @@ async function renderHistorial(){
     '</div>'+
     '<div style="font-size:13px;font-weight:800;color:var(--muted);margin-bottom:8px">📋 Registro de Sesiones</div>'+
     (filasTabla.length?
-      '<div style="max-width:100%;overflow-x:auto"><table style="table-layout:auto;font-size:11px"><thead><tr><th>Fecha</th><th>Psicóloga</th><th>Terapia</th><th>Estado</th><th>Tipo</th><th>Costo</th><th>Notas</th><th>Acción</th></tr></thead><tbody>'+
+      // La columna "Acción" (Asistió/No Asistió/Permiso...) quedaba fuera de
+      // vista en pantallas angostas - la tabla tiene 8 columnas y solo se
+      // veía hasta "Tipo" sin darse cuenta de que hacía falta desplazar la
+      // tabla hacia la derecha, así que recepción reportaba que "no salían"
+      // esos botones. Se deja la columna pegada (sticky) al borde derecho
+      // para que los botones siempre estén visibles sin tener que buscar el
+      // scroll horizontal.
+      '<div style="max-width:100%;overflow-x:auto"><table style="table-layout:auto;font-size:11px"><thead><tr><th>Fecha</th><th>Psicóloga</th><th>Terapia</th><th>Estado</th><th>Tipo</th><th>Costo</th><th>Notas</th><th style="position:sticky;right:0;box-shadow:-2px 0 4px rgba(0,0,0,.25)">Acción</th></tr></thead><tbody>'+
       filasTabla.map(s=>{
         if(s.esPagoSuelto){
           const total=s.pagosGrupo.reduce(function(a,p){return a+(p.monto||0);},0);
@@ -9278,7 +9285,7 @@ async function renderHistorial(){
               :'<td style="white-space:nowrap"><span style="color:var(--green);font-weight:700">S/'+total+'</span>'+
                 '<div style="font-size:10px;color:var(--muted)">'+metodosTxt+'</div></td>')+
             '<td style="font-size:11px;color:var(--muted)">'+(notasPagoSuelto||'')+'</td>'+
-            '<td><span style="font-size:11px;color:var(--muted)">-</span></td></tr>';
+            '<td style="position:sticky;right:0;background:#f0fdf4;box-shadow:-2px 0 4px rgba(0,0,0,.1)"><span style="font-size:11px;color:var(--muted)">-</span></td></tr>';
         }
         const psH=getPs(s.psId);const terH=getTer(s.terId);
         const esReprogFila=s.estado==='reprogramado';
@@ -9344,7 +9351,7 @@ async function renderHistorial(){
             ((s.totalPaq||1)>1?s.tipo+' '+_paqLabel(s):s.tipo))+'</span></td>'+
           '<td style="white-space:nowrap">'+costoCelda+'</td>'+
           '<td style="font-size:11px;color:var(--muted)">'+notasCelda+'</td>'+
-          '<td style="white-space:nowrap">'+((s.estado==='programado'||s.estado==='noasistio'||s.estado==='permiso'||s.estado==='congelado')?botonesAsistenciaCompactoHTML(s):
+          '<td style="white-space:nowrap;position:sticky;right:0;background:'+(esOpacaFila?'var(--bg)':'#fff')+';box-shadow:-2px 0 4px rgba(0,0,0,.1)">'+((s.estado==='programado'||s.estado==='noasistio'||s.estado==='permiso'||s.estado==='congelado')?botonesAsistenciaCompactoHTML(s):
             '<span style="font-size:11px;color:var(--muted)">-</span>')+'</td></tr>';
       }).join('')+
       '</tbody></table></div>'
