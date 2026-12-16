@@ -2445,13 +2445,14 @@ function renderAgenda(){
       // ¿Alguna psicóloga trabaja en este slot este día?
       const psEnSlot=DB.psicologas.filter(ps=>{
         if(filtPs&&ps.id!==filtPs)return false;
-        // Una psicóloga multisede (ps.multisede) aparece en DB.psicologas de
-        // TODAS las sedes (ver sbGet 'psicologas' con or:sede.eq/es_multisede),
-        // pero su horario (inicio/fin/dias_trabajo) es el de su sede base - no
-        // existe un horario por sede. Sin este filtro, en la vista "-Todas-"
-        // su jornada completa "pintaba" de horario disponible TODAS las
-        // celdas de CUALQUIER otra sede, aunque ahí en realidad no trabaje.
-        if(!filtPs&&ps.multisede&&ps._sb&&ps._sb.sede&&ps._sb.sede!==DB.sede)return false;
+        // Un profesional multisede (ps.multisede, ej. Dr. Daniel) no tiene un
+        // horario fijo real - solo atiende cuando se le agenda puntualmente,
+        // así que su inicio/fin/dias_trabajo (campos pensados para una
+        // jornada fija) no debe "pintar" ninguna celda como disponible en la
+        // vista "-Todas-" (ni en su propia sede ni en las demás). Si la
+        // recepcionista lo elige puntualmente en el filtro, sí se usa su
+        // horario para poder agendarlo (abajo no se toca ese caso).
+        if(!filtPs&&ps.multisede)return false;
         return horasPs(ps.id,dia.f).includes(slot);
       });
       const hayHorario=psEnSlot.length>0;
