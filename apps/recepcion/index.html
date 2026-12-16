@@ -3074,7 +3074,16 @@ function cancelarModalAgendar(){
 // Una sesión suelta (sin paquete) no tiene "total contratado" que
 // completar, así que ahí se mantiene el comportamiento simple de antes:
 // solo queda marcada "congelado", sin reposición.
+// Mismo riesgo de doble clic que confirmarPermiso (ver comentario ahí) -
+// "Congelar" tampoco tenía bloqueo y podía crear dos reposiciones para la
+// misma sesión congelada.
+let _congelandoSesion=false;
 async function congelarSesion(sesId){
+  if(_congelandoSesion)return;
+  _congelandoSesion=true;
+  try{await _congelarSesionInner(sesId);}finally{_congelandoSesion=false;}
+}
+async function _congelarSesionInner(sesId){
   const ses=DB.sesiones.find(s=>s.id===sesId);if(!ses||!ses._sb)return;
   const motivo=prompt('Motivo de la congelación (ej. tratamiento médico, licencia...):');
   if(motivo===null)return;
@@ -3207,7 +3216,21 @@ function _toggleResponsableReprog(){
   if(evInner)evInner.style.display=esCentro?'none':'block';
 }
 function _fechaMasDias(fecha,n){const d=new Date(fecha+'T12:00:00');d.setDate(d.getDate()+n);return fechaLima(d);}
+// Mismo problema que agGuardarDesdeModal (ver comentario ahí) pero en el
+// modal de Permiso: "Confirmar Permiso" no tenía ningún bloqueo, así que
+// un doble clic (o un toque repetido en el celular) disparaba esta
+// función dos veces casi al mismo tiempo y creaba DOS sesiones de
+// reposición para el mismo permiso, cada una ocupando un cupo extra que
+// nadie pagó (pasó con Wilfredo Díaz García: dos registros de permiso
+// para la misma sesión original, creados con 49 segundos de diferencia -
+// el mismo patrón se repitió en varios pacientes más).
+let _confirmandoPermiso=false;
 async function confirmarPermiso(){
+  if(_confirmandoPermiso)return;
+  _confirmandoPermiso=true;
+  try{await _confirmarPermisoInner();}finally{_confirmandoPermiso=false;}
+}
+async function _confirmarPermisoInner(){
   const s=DB.sesiones.find(x=>x.id===_permisoSesId);
   if(!s){showToast('Sesión no encontrada','error');closeModal('modalPermiso');return;}
   const responsable=document.getElementById('permiso-responsable')?.value==='centro'?'centro':'paciente';
