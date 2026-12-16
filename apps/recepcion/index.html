@@ -2463,17 +2463,20 @@ function renderAgenda(){
       h+='<div class="ag-celda" style="background:'+bgCelda+';'+(noBordered?'opacity:.3;pointer-events:none;border:none':'')+'" onclick="clickCelda(\''+dia.f+'\',\''+slot+'\')">';
       // Notas sueltas de la Agenda (gerencia pidió poder dejar una nota en
       // cualquier horario, sin que esté ligada a ninguna sesión) - el
-      // lápiz/cuaderno queda SIEMPRE visible (tenue si no hay nota todavía,
-      // marcado si ya hay una) para que cualquiera sepa que ahí se puede
-      // dejar o leer una nota; el hover muestra el texto completo igual que
-      // los datos de una sesión.
+      // cuadernito solo se dibuja cuando YA hay una nota guardada ahí (antes
+      // quedaba un lápiz siempre visible como placeholder en toda celda, y
+      // gerencia pidió sacarlo: tapaba el texto de las sesiones y ensuciaba
+      // la vista). Para dejar/editar una nota ahora se entra por el mismo
+      // clic de la celda (ver clickCelda/mostrarResumenCelda/
+      // mostrarOpcionesCeldaVacia), no por un ícono aparte.
       if(!noBordered){
         const notaCelda=(DB.notasAgenda||[]).find(function(n){return n.fecha===dia.f&&(n.hora||'').slice(0,5)===slot;});
-        h+='<span class="ag-nota-ico" title="'+(notaCelda?_escAttr(notaCelda.nota):'Agregar nota')+'" '+
-          'style="position:absolute;top:1px;right:1px;font-size:11px;line-height:1;cursor:pointer;z-index:5;'+
-          'background:#fff;border:1px solid rgba(0,0,0,.12);border-radius:50%;width:17px;height:17px;display:flex;align-items:center;justify-content:center;'+
-          'box-shadow:0 1px 3px rgba(0,0,0,.45)'+(notaCelda?'':';opacity:.8')+'" onclick="event.stopPropagation();abrirNotaCelda(\''+dia.f+'\',\''+slot+'\')">'+
-          (notaCelda?'🗒️':'✏️')+'</span>';
+        if(notaCelda){
+          h+='<span class="ag-nota-ico" title="'+_escAttr(notaCelda.nota)+'" '+
+            'style="position:absolute;top:1px;right:1px;font-size:11px;line-height:1;cursor:pointer;z-index:5;'+
+            'background:#fff;border:1px solid rgba(0,0,0,.12);border-radius:50%;width:17px;height:17px;display:flex;align-items:center;justify-content:center;'+
+            'box-shadow:0 1px 3px rgba(0,0,0,.45)" onclick="event.stopPropagation();abrirNotaCelda(\''+dia.f+'\',\''+slot+'\')">🗒️</span>';
+        }
       }
       if(sesList.length){
         sesList.forEach(s=>{
@@ -2613,13 +2616,31 @@ function clickCelda(fecha,hora){
     mostrarResumenCelda(sesList,fecha,hora);
     return;
   }
-  // Celda vacía → abrir modal agendar
-  abrirModalAgendar(fecha,hora);
+  // Celda vacía - la vista semanal ya no agenda directo al primer clic:
+  // gerencia pidió poder elegir entre agendar una sesión o solo dejar una
+  // nota en ese horario (antes se abría "Agendar sesión" de una sin dar
+  // esa opción).
+  mostrarOpcionesCeldaVacia(fecha,hora);
 }
 
+// Nota de la celda (fecha+hora), si ya hay una guardada - la usan tanto
+// mostrarResumenCelda como mostrarOpcionesCeldaVacia.
+function _notaDeCelda(fecha,hora){
+  return (DB.notasAgenda||[]).find(function(n){return n.fecha===fecha&&(n.hora||'').slice(0,5)===hora;});
+}
+function _notaCeldaHTML(notaCelda){
+  return notaCelda?'<div style="font-size:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 8px;margin-bottom:8px">🗒️ '+_escAttr(notaCelda.nota)+'</div>':'';
+}
+
+// Detalle de una celda CON sesión(es) en la vista SEMANAL - a diferencia de
+// la vista de día/inicio (ver renderDiaSel/botonesAsistenciaHTML), aquí
+// gerencia pidió sacar los botones de asistencia/cobro/reprogramar: en la
+// semanal esas acciones no se usan, solo sirve para ver los datos de la
+// sesión y dejar/editar la nota de ese horario.
 function mostrarResumenCelda(sesList,fecha,hora){
   const det=document.getElementById('agendaDetalle');if(!det)return;
   det.style.display='block';
+  const notaCelda=_notaDeCelda(fecha,hora);
   det.innerHTML='<div style="font-size:13px;font-weight:800;color:var(--muted);margin-bottom:10px">'+
     '📅 '+fmtF(fecha)+' - '+hora+'</div>'+
     sesList.map(s=>{
@@ -2627,7 +2648,6 @@ function mostrarResumenCelda(sesList,fecha,hora){
       const pago=DB.pagos.find(p=>p.pacId===s.pacId&&p.fecha===s.fecha&&p.hora===s.hora);
       const borderC=s.estado==='asistio'?'var(--green)':s.estado==='noasistio'?'var(--red)':'var(--accent)';
       return '<div class="ses-card" style="border-left-color:'+borderC+'">'+
-        '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">'+
         '<div style="flex:1;min-width:200px">'+
         '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">'+
         '<span class="ses-hora">'+s.hora+'</span>'+
@@ -2643,22 +2663,33 @@ function mostrarResumenCelda(sesList,fecha,hora){
         (s.adelanto?' | Adelanto: S/'+s.adelanto:'')+(s.saldo?' | Saldo: S/'+s.saldo:'')+'</div>':'')+
         (pago?'<div style="font-size:11px;color:var(--green);margin-top:2px">✅ Cobrado S/'+pago.monto+' '+pago.metodo+'</div>':'')+
         progresoPac(pac)+
-        '</div>'+
-        '<div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0">'+
-        botonesAsistenciaHTML(s)+
-        ((s.estado==='asistio'||s.estado==='tardanza')&&!pago&&s.tipo!=='llamada_maestra'?
-          '<button class="btn btn-primary btn-sm" data-sid="'+s.id+'" onclick="btnAbrirPago(this)">💰 Cobrar</button>':'')+
-        (s.estado==='noasistio'?
-          '<button class="btn btn-outline btn-sm" onclick="reprogramar(\''+s.id+'\')">🔄 Reprogramar</button>':'')+
-        '</div></div></div>';
+        '</div></div>';
     }).join('')+
-    '<div style="padding:8px 0;margin-top:6px">'+
+    '<div style="padding:8px 0;margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">'+
+    '<div style="flex:1;min-width:180px">'+_notaCeldaHTML(notaCelda)+'</div>'+
+    '<button class="btn btn-outline btn-sm" data-f="'+fecha+'" data-h="'+hora+'" onclick="abrirNotaCelda(this.dataset.f,this.dataset.h)">'+(notaCelda?'✏️ Editar nota':'📝 Agregar nota')+'</button>'+
     // Si TODO lo que hay en esta celda es horario liberado (reprogramado/
-    // permiso), se precarga esa misma hora - es un cupo disponible de
-    // verdad, no hace falta que la recepcionista la vuelva a escribir.
+    // permiso), es un cupo disponible de verdad - se deja agendar ahí
+    // mismo, con esa misma hora precargada.
     (sesList.length&&sesList.every(function(s){return s.estado==='reprogramado'||s.estado==='permiso';})?
-      '<button class="btn btn-primary btn-sm" data-f="'+fecha+'" data-h="'+hora+'" onclick="abrirModalAgendar(this.dataset.f,this.dataset.h)">+ Agendar en este horario liberado</button>':
-      '<button class="btn btn-primary btn-sm" data-f="X" onclick="abrirModalAgendar(this.dataset.f,null)">+ Agendar en este día</button>'.replace('X',fecha))+
+      '<button class="btn btn-primary btn-sm" data-f="'+fecha+'" data-h="'+hora+'" onclick="abrirModalAgendar(this.dataset.f,this.dataset.h)">+ Agendar en este horario liberado</button>':'')+
+    '</div>';
+}
+
+// Detalle de una celda VACÍA en la vista semanal - antes el primer clic
+// abría directo "Agendar sesión"; gerencia pidió dejar elegir entre
+// agendar una sesión nueva o solo dejar una nota en ese horario.
+function mostrarOpcionesCeldaVacia(fecha,hora){
+  const det=document.getElementById('agendaDetalle');if(!det)return;
+  det.style.display='block';
+  const notaCelda=_notaDeCelda(fecha,hora);
+  det.innerHTML='<div style="font-size:13px;font-weight:800;color:var(--muted);margin-bottom:10px">'+
+    '📅 '+fmtF(fecha)+' - '+hora+'</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Sin sesión agendada en este horario.</div>'+
+    _notaCeldaHTML(notaCelda)+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
+    '<button class="btn btn-primary btn-sm" data-f="'+fecha+'" data-h="'+hora+'" onclick="abrirModalAgendar(this.dataset.f,this.dataset.h)">+ Agendar sesión</button>'+
+    '<button class="btn btn-outline btn-sm" data-f="'+fecha+'" data-h="'+hora+'" onclick="abrirNotaCelda(this.dataset.f,this.dataset.h)">'+(notaCelda?'✏️ Editar nota':'📝 Agregar nota')+'</button>'+
     '</div>';
 }
 
