@@ -9126,7 +9126,7 @@ async function renderHistorial(){
           const total=s.pagosGrupo.reduce(function(a,p){return a+(p.monto||0);},0);
           const metodosTxt=s.pagosGrupo.map(function(p){return p.metodo+' S/'+p.monto;}).join(', ');
           const notasPagoSuelto=s.pagosGrupo.map(function(p){return p.notas||'';}).filter(Boolean).join(' · ');
-          return '<tr style="background:#f0fdf4;color:#000;font-weight:700"><td style="white-space:nowrap">'+fmtFDia(s.fecha)+'</td><td>-</td><td>-</td>'+
+          return '<tr style="background:#f0fdf4;font-weight:700"><td style="white-space:nowrap">'+fmtFDia(s.fecha)+'</td><td>-</td><td>-</td>'+
             '<td><span style="color:var(--green);font-weight:700">Pago registrado</span></td>'+
             '<td><span class="badge bk" style="font-size:10px">'+s.concepto+'</span></td>'+
             
@@ -9191,7 +9191,7 @@ async function renderHistorial(){
         
         
         
-        return '<tr'+(esOpacaFila?' style="background:var(--bg);opacity:.6;color:var(--muted);font-weight:400"':' style="color:#000;font-weight:700"')+'><td style="white-space:nowrap">'+fmtFDia(s.fecha)+' <span style="color:var(--muted)">'+s.hora+'</span></td><td>'+psH.nombre.replace('Lic.','').trim()+'</td>'+
+        return '<tr'+(esOpacaFila?' style="background:var(--bg);opacity:.6;color:var(--muted);font-weight:400"':'')+'><td style="white-space:nowrap">'+fmtFDia(s.fecha)+' <span style="color:var(--muted)">'+s.hora+'</span></td><td>'+psH.nombre.replace('Lic.','').trim()+'</td>'+
           '<td>'+terBadge(terH)+'</td>'+
           '<td><span style="color:'+ec+';font-weight:700">'+estadoLabel(s.estado)+'</span></td>'+
           '<td><span class="badge bk" style="font-size:10px">'+((esReprogFila||s.estado==='permiso'||s.estado==='congelado')?'-':
