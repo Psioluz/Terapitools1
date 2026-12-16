@@ -147,14 +147,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 
 
 
-.agenda-scroll-box{flex:1;min-height:200px;overflow:auto;border-radius:10px;border:1px solid var(--border)}
+.agenda-scroll-box{flex:1;min-height:200px;overflow:auto;border-radius:10px;border:1px solid #000}
 .agenda-grid{display:grid;min-width:400px;font-family:'Comic Sans MS','Comic Sans',cursive,sans-serif}
 .ag-head{background:var(--sidebar);color:#fff;padding:8px 4px;text-align:center;font-size:12.5px;font-weight:800;
   position:sticky;top:0;z-index:2}
 .ag-head.hoy{background:var(--accent)}
-.ag-hora{background:#f8faff;border-top:1px solid var(--border);display:flex;align-items:center;
-  justify-content:center;font-size:11.5px;font-weight:700;color:var(--muted);min-height:46px;padding:0 4px}
-.ag-celda{border-top:1px solid var(--border);border-left:1px solid var(--border);min-height:54px;
+.ag-hora{background:#f8faff;border-top:1px solid #000;display:flex;align-items:center;
+  justify-content:center;font-size:11.5px;font-weight:800;color:#000;min-height:46px;padding:0 4px}
+.ag-celda{border-top:1px solid #000;border-left:1px solid #000;min-height:54px;
   padding:2px;cursor:pointer;transition:background .15s}
 .ag-celda:hover{background:#f0f4ff}
 .ag-chip{border-radius:4px;padding:3px 5px;font-size:10.5px;font-weight:700;color:#000;
@@ -9005,7 +9005,8 @@ async function renderHistorial(){
         }
         const psH=getPs(s.psId);const terH=getTer(s.terId);
         const esReprogFila=s.estado==='reprogramado';
-        const ec=s.estado==='asistio'?'var(--green)':s.estado==='noasistio'?'var(--red)':esReprogFila?'var(--muted)':s.estado==='congelado'?'#0891b2':'var(--orange)';
+        const esOpacaFila=esReprogFila||s.estado==='cancelado';
+        const ec=s.estado==='asistio'?'var(--green)':s.estado==='noasistio'?'var(--red)':esOpacaFila?'var(--muted)':s.estado==='congelado'?'#0891b2':'var(--orange)';
         
         
         
@@ -9053,7 +9054,7 @@ async function renderHistorial(){
         
         
         
-        return '<tr'+(esReprogFila?' style="background:var(--bg);opacity:.65"':'')+'><td style="white-space:nowrap">'+fmtFDia(s.fecha)+' <span style="color:var(--muted)">'+s.hora+'</span></td><td>'+psH.nombre.replace('Lic.','').trim()+'</td>'+
+        return '<tr'+(esOpacaFila?' style="background:var(--bg);opacity:.6;color:var(--muted);font-weight:400"':' style="color:#000;font-weight:700"')+'><td style="white-space:nowrap">'+fmtFDia(s.fecha)+' <span style="color:var(--muted)">'+s.hora+'</span></td><td>'+psH.nombre.replace('Lic.','').trim()+'</td>'+
           '<td>'+terBadge(terH)+'</td>'+
           '<td><span style="color:'+ec+';font-weight:700">'+estadoLabel(s.estado)+'</span></td>'+
           '<td><span class="badge bk" style="font-size:10px">'+((esReprogFila||s.estado==='permiso'||s.estado==='congelado')?'-':
