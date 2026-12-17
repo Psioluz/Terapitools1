@@ -9163,11 +9163,21 @@ async function renderHistorial(){
   // de Seguimiento iba de más nueva a más antigua - un recepcionista que
   // revisaba ambas tablas en la misma pantalla veía el orden "intercalado".
   // El "Paq X/Y" que se ve en cada fila (_paqLabel) se calcula aparte, con
-  // su propio orden cronológico interno (ver _rankPaqSesion) - no depende
-  // del orden en que esta tabla se muestra, así que invertir el orden
-  // visible de la tabla no afecta esos números.
+  // su propio orden cronológico interno (ver _rankPaqSesion). Ese cálculo
+  // SÍ desempata dos sesiones con la misma fecha+hora (paquete compartido
+  // entre hermanos) por nombre de terapia, dando siempre el número más
+  // bajo a la misma terapia - pero este sort de la tabla no tenía ningún
+  // desempate propio para esas mismas filas, así que el ORDEN VISIBLE entre
+  // ambas seguía dependiendo de cómo llegaran de Supabase: a veces la fila
+  // de número más alto (ej. "30/30") se veía ARRIBA de la de número más
+  // bajo ("29/30") y a veces al revés, aunque las dos tablas de más reciente
+  // a más antigua. Se usa el mismo desempate por terapia (invertido, porque
+  // esta tabla va de más reciente a más antigua) para que la fila con el
+  // número más alto quede siempre arriba de la fila con el número más bajo
+  // cuando comparten fecha y hora (caso Enzo y Lyam Mendoza).
   const filasTabla=sesPac.concat(filasHuerfanas).sort(function(a,b){
-    return(b.fecha+(b.hora||'')).localeCompare(a.fecha+(a.hora||''));
+    const fh=(b.fecha+(b.hora||'')).localeCompare(a.fecha+(a.hora||''));
+    return fh!==0?fh:(b.terId||'').localeCompare(a.terId||'');
   });
   // Si tiene un paquete, las tarjetas de arriba deben reflejar SOLO el
   // paquete VIGENTE (igual que "Progreso paquete") - mezclar sesiones de
