@@ -5410,7 +5410,15 @@ function _checkpointsDePaquete(totalSesiones,nroCuotas,costoTotal,pacNombre){
   const posiciones=[];
   for(let j=0;j<nroCuotas;j++){
     const esUltima=j===nroCuotas-1;
-    const sesionCobro=j===0?1:Math.max(1,sesionesPorCuota*j);
+    let sesionCobro=j===0?1:Math.max(1,sesionesPorCuota*j);
+    // Con pocas sesiones por cuota (ej. 3 sesiones/2 cuotas -> 1 sesión
+    // por cuota de "sesionesPorCuota"), lo de arriba podía repetir la
+    // MISMA sesión para dos cuotas distintas - el segundo sbPatch de
+    // _checkpointsDePaquete pisaba en silencio el saldo que había puesto
+    // el primero sobre esa sesión, perdiendo esa cuota. Cada checkpoint
+    // debe caer DESPUÉS del anterior, nunca en la misma sesión.
+    if(j>0&&sesionCobro<=posiciones[j-1].sesion)sesionCobro=posiciones[j-1].sesion+1;
+    if(sesionCobro>totalSesiones)sesionCobro=totalSesiones;
     const monto=esUltima?Math.round((costoTotal-montoBase*(nroCuotas-1))*100)/100:montoBase;
     posiciones.push({sesion:sesionCobro,monto:monto});
   }

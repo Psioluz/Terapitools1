@@ -1374,10 +1374,13 @@ function _diasTrabajoANum(txt){
                 estado:pr.estado||'activo',saldo:pr.saldo||0,createdAt:pr.created_at||''};
             }),
             honorarios:hon.map(function(h){
+              // h.total===0 es un caso real (ej. descuento del 100%) - usar
+              // "||" aquí caía siempre a monto_base completo, inflando la
+              // planilla mostrada para ese honorario.
               return {id:h.id,nombre:h.psicologa_nombre||'',sede:h.sede||'',mes:h.mes||'',
                 estado:h.estado||'pendiente',montoBase:h.monto_base||0,
                 descuentoTardanza:h.descuento_tardanza||0,descuentoInasistencia:h.descuento_inasistencia||0,
-                neto:h.total||h.monto_base||0};
+                neto:h.total!=null?h.total:(h.monto_base||0)};
             }),
             contratos:conts,pagos:pagos,gastos:gastos,
             asistencia:asistPers.map(function(a){
@@ -1767,6 +1770,23 @@ function filtPac(arr){
   var sd=getFiltSede();
   return arr.filter(p=>!sd||(p.sede||p._sede||'')===sd);
 }
+// filtPac se reutiliza para pacientes, psicólogas Y recepcionistas - no es
+// seguro deduplicar por nombre ahí en general (dos personas de planilla
+// distintas podrían coincidir de nombre entre sedes). Pero un PACIENTE
+// compartido entre sedes (sedes_compartidas) tiene una fila POR SEDE en
+// la tabla pacientes, cada una apuntando a la otra - al ver "todas las
+// sedes" (sin filtro) ambas filas pasan filtPac y el paciente se
+// cuenta/suma DOS VECES en cualquier total agregado (Total Pacientes,
+// saldo pendiente, etc. - confirmado con Pedro Pablo Horna, que sí es un
+// único paciente real). Esta variante, solo para pacientes, deja una
+// sola fila por nombre.
+function filtPacUnicos(arr){
+  var vistos={};
+  return filtPac(arr).filter(function(p){
+    if(vistos[p.nombre])return false;
+    vistos[p.nombre]=true;return true;
+  });
+}
 // El saldo real de un paciente es pacientes.saldo (deuda/crédito suelto,
 // fuera de paquete) MÁS el saldo de sus paquetes activos - antes "Saldo
 // Pendiente" en Finanzas solo sumaba pacientes.saldo, ignorando por
@@ -1951,7 +1971,7 @@ function renderCrecimiento(){
   var el=document.getElementById('semaforoKPIs');if(el)el.innerHTML=semaHtml;
 
   // ── RETENCIÓN Y CHURN ─────────────────────────────────────────
-  var pacs=filtPac(G.pacientes);
+  var pacs=filtPacUnicos(G.pacientes);
   var conPaq=pacs.filter(p=>_paqInfoPac(p));
   var sesPaqs=pacs.filter(p=>{
     var info=_paqInfoPac(p);
@@ -1975,7 +1995,7 @@ function renderCrecimiento(){
   setText('crLTV','S/'+(pacs.length>0?Math.round(ltv/pacs.length):0).toLocaleString());
 
   // ── ROI psicólogas ───────────────────────────────────────────
-  var honMes=G.honorarios.filter(h=>h.mes===mes&&(!filtSede||(h.sede||'')===filtSede)).reduce((a,h)=>a+(h.neto||h.montoBase||0),0);
+  var honMes=G.honorarios.filter(h=>h.mes===mes&&(!filtSede||(h.sede||'')===filtSede)).reduce((a,h)=>a+(h.neto||0),0);
   var roi=honMes>0?(ingMes/honMes).toFixed(1)+'x':'-';
   setText('crROI',roi);
 
@@ -2159,7 +2179,7 @@ function renderFinanzas(){
   var pagos  = filtPagos(G.pagosLocal);
   var gastos = filtGas(G.gastos);
   var hon    = filtGas(G.honorarios);
-  var pacs   = filtPac(G.pacientes);
+  var pacs   = filtPacUnicos(G.pacientes);
 
   // Los ingresos reales son la suma de pagos efectivamente registrados
   // (tabla pagos) - nunca se infieren de las sesiones: s.costoTotal es el
@@ -2171,7 +2191,7 @@ function renderFinanzas(){
 
   var gasTotal  = gastos.filter(g=>g.tipo!=='ingreso').reduce((a,g)=>a+(g.monto||0),0);
   var gasIngExtra = gastos.filter(g=>g.tipo==='ingreso').reduce((a,g)=>a+(g.monto||0),0);
-  var honTotal  = hon.reduce((a,h)=>a+(h.neto||h.montoBase||0),0);
+  var honTotal  = hon.reduce((a,h)=>a+(h.neto||0),0);
   var totalGas  = gasTotal + honTotal;
   var neto      = ingresos + gasIngExtra - totalGas;
   var margenPct = ingresos>0 ? Math.round(neto/ingresos*100) : 0;
@@ -2272,6 +2292,7 @@ function renderFinanzas(){
   // Métodos de pago
   var metodos={Efectivo:0,'Yape/Plin':0,Transferencia:0};
   pagos.forEach(p=>{
+    if(_esCortesia(p))return;
     var m2=p.metodo||'Efectivo';
     if(m2==='Yape'||m2==='Plin')metodos['Yape/Plin']+=p.monto||0;
     else if(m2==='Transferencia'||m2==='Tarjeta')metodos['Transferencia']+=p.monto||0;
@@ -2296,6 +2317,14 @@ function renderFinanzas(){
 var _cvSelectsListos=false;
 function _esVueltoCoord(p){
   return String(p.paciente_nombre||'').indexOf('[Ajuste de caja]')===0;
+}
+// Un pago con metodo='Cortesía' no es plata real que entró a caja (es una
+// condonación/descuento, ej. "traslado de sesiones sin costo para la
+// familia") - caía por defecto al bucket "Efectivo" (igual que cualquier
+// método no reconocido), inflando el efectivo que debería haber en caja
+// sin que ese dinero haya existido nunca.
+function _esCortesia(p){
+  return (p.metodo||'')==='Cortesía';
 }
 // Lista de TODAS las sedes, sin depender del filtro global de sede de
 // Finanzas - getSedes() colapsa a devolver solo la sede ya elegida ahí
@@ -2354,6 +2383,7 @@ function renderVerifCaja(){
     var f=p.fecha;
     if(!porDia[f])porDia[f]={efectivo:0,yape:0,transferencia:0,vuelto:0,gastos:0};
     (porDiaPagos[f]=porDiaPagos[f]||[]).push(p);
+    if(_esCortesia(p))return;
     if(_esVueltoCoord(p)){porDia[f].vuelto+=p.monto||0;return;}
     var m2=p.metodo||'Efectivo';
     if(m2==='Yape'||m2==='Plin')porDia[f].yape+=p.monto||0;
@@ -2534,6 +2564,7 @@ function _prepCajaExport(){
     if(!porDia[f])porDia[f]={efectivo:0,yape:0,transferencia:0,vuelto:0,gastos:0};
     if(!porDiaPagos[f])porDiaPagos[f]=[];
     porDiaPagos[f].push(p);
+    if(_esCortesia(p))return;
     if(_esVueltoCoord(p)){porDia[f].vuelto+=p.monto||0;return;}
     var m2=p.metodo||'Efectivo';
     if(m2==='Yape'||m2==='Plin')porDia[f].yape+=p.monto||0;
@@ -2997,7 +3028,7 @@ function exportarInventarioPDF(){
 //  PACIENTES
 // ════════════════════════════════════════════════════════════════════════════
 function renderPacientes(){
-  var pacs = filtPac(G.pacientes);
+  var pacs = filtPacUnicos(G.pacientes);
   var ses  = filtSes(G.sesiones);
   var mes  = getFiltMes()!=='todos'?getFiltMes():mesActual();
 
@@ -3133,8 +3164,15 @@ function renderPersonal(){
   // Un pago de adelanto que todavía no tiene ninguna sesión ligada no se
   // puede atribuir a nadie en particular, así que queda fuera (mejor no
   // mostrar nada que mostrarlo mal repartido).
-  var sesPorId={};ses.forEach(function(s){sesPorId[s.id]=s;});
-  var pagosConPs=filtPagos(G.pagosLocal).filter(function(p){return p.sesion_id&&sesPorId[p.sesion_id];});
+  // OJO: la búsqueda de la sesión debe hacerse en TODO G.sesiones, no en
+  // "ses" (ya filtrado al mes/sede elegido) - un pago de este mes puede
+  // estar ligado a una sesión de un mes ANTERIOR (adelanto, cuota
+  // atrasada que recién se cobra). Si la sesión no aparecía en "ses" por
+  // ser de otro mes, el pago quedaba sin atribuir a NINGUNA psicóloga
+  // aquí, aunque sí se sumaba en el ingreso TOTAL de Finanzas - la suma de
+  // las tarjetas por psicóloga nunca cuadraba con ese total.
+  var sesPorIdTodas={};(G.sesiones||[]).forEach(function(s){sesPorIdTodas[s.id]=s;});
+  var pagosConPs=filtPagos(G.pagosLocal).filter(function(p){return p.sesion_id&&sesPorIdTodas[p.sesion_id];});
 
   // psTotal/psActivas ignoraban el filtro de sede (siempre contaban TODAS
   // las psicólogas de la clínica aunque se hubiera elegido una sede
@@ -3149,7 +3187,7 @@ function renderPersonal(){
   var recepActivasSueldo=(G.recepcionistas||[])
     .filter(function(r){return r.estado==='activa'&&(!sdFiltroPersonal||r.sede===sdFiltroPersonal);})
     .reduce(function(a,r){return a+(r.sueldo||0);},0);
-  var totalPlanilla=hon.reduce((a,h)=>a+(h.neto||h.montoBase||0),0)+recepActivasSueldo;
+  var totalPlanilla=hon.reduce((a,h)=>a+(h.neto||0),0)+recepActivasSueldo;
   setText('psHonorarios','S/'+totalPlanilla.toLocaleString());
   var asistPct=psList.length?pct(asistHoy.length,psList.length):0;
   setText('psAsistHoy',  asistPct+'%');
@@ -3179,9 +3217,9 @@ function renderPersonal(){
     var sesPsicCuentan=sesPsic.filter(_sesCuentaAsistencia).length;
     var numPacs=new Set(sesPsic.map(s=>s.pacNombre)).size;
     var honPs=G.honorarios.filter(h=>h.nombre===ps.nombre&&h.mes===mesPersonal);
-    var sueldoPs=honPs.reduce((a,h)=>a+(h.neto||h.montoBase||0),0);
+    var sueldoPs=honPs.reduce((a,h)=>a+(h.neto||0),0);
     var asistHoyPs=asistHoy.find(a=>a.nombre===ps.nombre);
-    var ingFinal=pagosConPs.filter(function(p){return sesPorId[p.sesion_id].psNombre===ps.nombre;})
+    var ingFinal=pagosConPs.filter(function(p){return sesPorIdTodas[p.sesion_id].psNombre===ps.nombre;})
       .reduce(function(a,p){return a+(p.monto||0);},0);
 
     // Tiempo en empresa
@@ -3291,7 +3329,7 @@ function abrirDetallePersonal(nombre,tipo){
     var pacs=new Set(ses.map(function(s){return s.pacNombre;})).size;
     var mesDet=getFiltMes()!=='todos'?getFiltMes():mesActual();
     var hon=G.honorarios.filter(function(h){return h.nombre===nombre&&h.mes===mesDet;});
-    var sueldo=hon.reduce(function(a,h){return a+(h.neto||h.montoBase||0);},0);
+    var sueldo=hon.reduce(function(a,h){return a+(h.neto||0);},0);
     var asistHist=(G.asistencia||[]).filter(function(a){return a.nombre===nombre;}).sort(function(a,b){return (b.fecha||'').localeCompare(a.fecha||'');}).slice(0,10);
     body.innerHTML='<div style="font-weight:900;font-size:16px;margin-bottom:4px">'+nombre+'</div>'+
       '<div class="hint" style="margin-bottom:12px">'+(ps.sede||'-')+' · '+(ps.especialidad||ps.esp||'Sin especialidad')+' · '+(ps.cop?'COP '+ps.cop:'')+'</div>'+
@@ -3327,7 +3365,7 @@ function abrirDetallePersonal(nombre,tipo){
 function renderSedes(){
   var sedes=getSedes();
   var ses  =filtSes(G.sesiones);
-  var pacs =filtPac(G.pacientes);
+  var pacs =filtPacUnicos(G.pacientes);
   // Antes ing/gas usaban G.pagosLocal/G.gastos SIN filtrar por mes (solo
   // por sede, a mano, dentro del map) - esta tabla mostraba sesiones/
   // pacientes del mes elegido pero ingresos/gastos de TODA la historia,
@@ -3639,12 +3677,12 @@ function renderAlertas(){
   }
 
   // Saldos altos - saldo REAL (suelto + paquetes activos)
-  filtPac(G.pacientes).map(p=>Object.assign({},p,{_saldoReal:_saldoRealPac(p)})).filter(p=>p._saldoReal>100).sort((a,b)=>b._saldoReal-a._saldoReal).slice(0,5).forEach(p=>{
+  filtPacUnicos(G.pacientes).map(p=>Object.assign({},p,{_saldoReal:_saldoRealPac(p)})).filter(p=>p._saldoReal>100).sort((a,b)=>b._saldoReal-a._saldoReal).slice(0,5).forEach(p=>{
     alertas.push({tipo:'r',icon:'⚠️',txt:`<strong>${p.nombre}</strong> (${p.sede||p._sede||'-'}) - Saldo pendiente: <strong>S/${p._saldoReal}</strong>`});
   });
 
   // Paquetes por terminar
-  filtPac(G.pacientes).forEach(p=>{
+  filtPacUnicos(G.pacientes).forEach(p=>{
     var info=_paqInfoPac(p);
     if(info&&(info.total-info.hechas)<=1)
       alertas.push({tipo:'o',icon:'🔄',txt:`<strong>${p.nombre}</strong> - ${info.total-info.hechas===0?'Paquete terminado':'Última sesión del paquete'} (${info.hechas}/${info.total})`});
@@ -3652,7 +3690,7 @@ function renderAlertas(){
 
   // Honorarios pendientes
   G.honorarios.filter(h=>h.estado==='pendiente'&&h.mes===mesH).forEach(h=>{
-    alertas.push({tipo:'p',icon:'💼',txt:`Honorarios pendientes: <strong>${h.nombre}</strong> (${h.sede||'-'}) - S/${h.neto||h.montoBase}`});
+    alertas.push({tipo:'p',icon:'💼',txt:`Honorarios pendientes: <strong>${h.nombre}</strong> (${h.sede||'-'}) - S/${h.neto}`});
   });
 
   // Psicólogas ausentes hoy
