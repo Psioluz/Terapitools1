@@ -2889,16 +2889,17 @@ function exportarReporteDiaPDF(){
       doc.setFillColor(233,30,140);doc.rect(M,y,W-M*2,2.5,'F');
       y+=9;
 
-      // Resumen - las 6 cifras cubren TODOS los estados posibles de una
-      // sesión programada (deben sumar el Total exacto).
+      // Resumen - solo 3 cifras: Programado/Asistió/No asistió. A
+      // diferencia de recepción (que sí administra permiso, reprogramado,
+      // cancelado, congelado), la psicóloga únicamente marca si atendió o
+      // no al paciente - cualquier otro estado administrativo cuenta aquí
+      // como "Programado" (sigue sin resolverse desde su punto de vista).
       var asist=ses.filter(function(s){return s.estado==='asistio'||s.estado==='tardanza';}).length;
       var noAs=ses.filter(function(s){return s.estado==='noasistio';}).length;
-      var permi=ses.filter(function(s){return s.estado==='permiso';}).length;
-      var repro=ses.filter(function(s){return s.estado==='reprogramado'||s.estado==='cancelado';}).length;
-      var pend=ses.filter(function(s){return s.estado==='programado'||s.estado==='congelado';}).length;
-      var colores=[[74,14,46],[16,163,74],[220,38,38],[37,99,235],[147,51,234],[217,119,6]];
-      var stats=[['Total',ses.length],['Asistieron',asist],['No asist.',noAs],['Permiso',permi],['Reprog./Canc.',repro],['Pendientes',pend]];
-      var bw=(W-M*2-10)/6;
+      var prog=ses.length-asist-noAs;
+      var colores=[[217,119,6],[16,163,74],[220,38,38]];
+      var stats=[['Programado',prog],['Asistió',asist],['No asistió',noAs]];
+      var bw=(W-M*2-4)/3;
       stats.forEach(function(st,i){
         var bx=M+i*(bw+2);
         doc.setFillColor(255,255,255);doc.roundedRect(bx,y,bw,16,2,2,'F');
@@ -2943,11 +2944,6 @@ function exportarReporteDiaPDF(){
         doc.text(estadoLabelPs(s.estado),W-M-2,y,{align:'right'});
         y+=7;
       });
-
-      y+=6;
-      if(y>282){doc.addPage();y=18;}
-      doc.setTextColor(140,140,140);doc.setFontSize(7.5);doc.setFont(undefined,'italic');
-      doc.text('Este reporte no incluye información de costos, saldos ni pagos.',M,y);
 
       guardarPDF(doc,'Reporte_Dia_'+(PS.nombre||'Psicologa').replace(/\s/g,'_')+'_'+hoy+'.pdf');
       showToast('✅ PDF descargado','ok');
