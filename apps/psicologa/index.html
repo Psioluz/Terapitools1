@@ -2948,11 +2948,17 @@ function exportarReporteDiaPDF(){
         doc.text('ESTADO',W-M-2,y+5.5,{align:'right'});
         y+=11.5;
       }
+      // Igual que en el resumen de arriba: la psicóloga solo marca
+      // asistió/no asistió - cualquier otro estado administrativo
+      // (permiso, reprogramado, cancelado, congelado) se muestra aquí
+      // también como "Programado", nunca con la etiqueta de recepción.
+      function estadoSimplePs(estado){
+        return estado==='asistio'||estado==='tardanza'?'Asistió':
+          estado==='noasistio'?'No asistió':'Programado';
+      }
       function colorEstadoPDF(estado){
         return estado==='asistio'||estado==='tardanza'?[16,163,74]:
-          estado==='noasistio'?[220,38,38]:
-          estado==='permiso'?[37,99,235]:
-          estado==='reprogramado'||estado==='cancelado'?[147,51,234]:[217,119,6];
+          estado==='noasistio'?[220,38,38]:[217,119,6];
       }
       pintarEncabezadoTabla();
       ses.forEach(function(s,i){
@@ -2966,7 +2972,7 @@ function exportarReporteDiaPDF(){
         doc.text(s.tipo==='paquete'&&s.totalPaq?((s.nroEnPaq||0)+'/'+s.totalPaq):'-',M+128,y);
         var c=colorEstadoPDF(s.estado);
         doc.setTextColor(c[0],c[1],c[2]);doc.setFont(undefined,'bold');
-        doc.text(estadoLabelPs(s.estado),W-M-2,y,{align:'right'});
+        doc.text(estadoSimplePs(s.estado),W-M-2,y,{align:'right'});
         y+=7;
       });
 
