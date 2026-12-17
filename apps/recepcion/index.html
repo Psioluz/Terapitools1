@@ -5747,7 +5747,12 @@ async function guardarPaqueteFlujo(){
           posiciones=[];
           for(let j=0;j<nroCuotas;j++){
             const esUltima=j===nroCuotas-1;
-            const sesionCobro=j===0?1:Math.max(1,sesionesPorCuota*j);
+            let sesionCobro=j===0?1:Math.max(1,sesionesPorCuota*j);
+            // Mismo desempate que en _checkpointsDePaquete (ver ahí): con
+            // pocas sesiones por cuota, esto podía repetir la MISMA sesión
+            // para dos cuotas distintas.
+            if(j>0&&sesionCobro<=posiciones[j-1].sesion)sesionCobro=posiciones[j-1].sesion+1;
+            if(sesionCobro>totalSesiones)sesionCobro=totalSesiones;
             const monto=esUltima?Math.round((costoTotal-montoBase*(nroCuotas-1))*100)/100:montoBase;
             posiciones.push({sesion:sesionCobro,monto:monto});
           }
