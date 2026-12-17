@@ -2100,13 +2100,26 @@ async function sync(mostrar){
     console.log('[sync] misSes filtradas:',misSes.length);
 
     if(misSes.length>0){
-      // Deduplicar sesiones por fecha+hora+paciente
-      var seenSes={};
-      misSes=misSes.filter(function(s){
+      // Deduplicar sesiones por fecha+hora+paciente. Cuando una sesión se
+      // reprograma, queda una fila VIEJA "reprogramado" (o "cancelado") en
+      // el horario original y una fila NUEVA real - a veces en el MISMO
+      // horario original (ej. se reprograma para más tarde el mismo día).
+      // Sin desempate por estado, cuál de las dos filas sobrevivía al
+      // dedup dependía de en qué orden las devolviera Supabase (no
+      // garantizado sin un tercer criterio de orden) - a veces ganaba la
+      // fila vieja "reprogramado"/"cancelado" y la psicóloga no veía la
+      // sesión real de hoy para llenar su ficha ni marcar asistencia.
+      // Ahora, ante un choque, se prefiere siempre la fila que SÍ sigue
+      // vigente sobre la que ya no cuenta.
+      var seenSes={};var ordenSes=[];
+      misSes.forEach(function(s){
         var k=(s.fecha||'')+'|'+(s.hora||'')+'|'+(s.pacNombre||'');
-        if(seenSes[k])return false;
-        seenSes[k]=true;return true;
+        if(!(k in seenSes)){seenSes[k]=s;ordenSes.push(k);return;}
+        var prevMuerta=seenSes[k].estado==='reprogramado'||seenSes[k].estado==='cancelado';
+        var estaMuerta=s.estado==='reprogramado'||s.estado==='cancelado';
+        if(prevMuerta&&!estaMuerta)seenSes[k]=s;
       });
+      misSes=ordenSes.map(function(k){return seenSes[k];});
       PS.sesiones=misSes.map(function(s){
         return {
           id:normF(s.fecha)+'_'+normHora(s.hora),

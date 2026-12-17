@@ -10091,6 +10091,36 @@ async function cargarDesdeSB(silencioso) {
     const progsOtraSedePreservados=(DB.programas||[]).filter(function(p){return p.sede&&p.sede!==DB.sede&&!idsProgVentana.has(p.id);});
     DB.programas=(res[7]||[]).concat(progsOtraSedePreservados);
     DB.feriados=res[8]||[];
+    // _paqInfoPac/progresoPac (progreso de paquete en Agenda, Inicio y
+    // listas de pacientes) y el bloqueo de "Asistió" por cuota pendiente
+    // (_marcarAsInterno) filtran DB.sesiones por programa_id - pero
+    // DB.sesiones normalmente solo trae los últimos 45 días (ver "desde"
+    // arriba). Para cualquier paquete activo de más de 45 días (uno de 30
+    // sesiones dura ~4 meses) eso hacía que esas pantallas calcularan el
+    // progreso de "lo reciente" en vez del real - pasó exactamente con
+    // Enzo y Lyam Mendoza ("8 asistidas, Paq 9/30, 10/30" en vez de las
+    // 27/30, 29/30, 30/30 reales): solo Historial Clínico traía el
+    // historial completo, y solo si alguien lo abría para ese paciente en
+    // esa misma sesión del navegador. Se trae aparte, sin límite de fecha,
+    // TODA sesión de los paquetes activos de esta sede (son pocas filas -
+    // un paquete activo normal tiene como mucho ~30), y se fusiona con lo
+    // ya cargado por id.
+    const idsProgActivos=(res[7]||[]).map(function(p){return p.id;});
+    if(idsProgActivos.length){
+      try{
+        const sesionesPaqCompletas=await sbGet('sesiones',{programa_id:'in.('+idsProgActivos.join(',')+')',select:'*'});
+        const porIdSesPaq={};
+        DB.sesiones.forEach(function(s){porIdSesPaq[s.id]=s;});
+        (sesionesPaqCompletas||[]).forEach(function(s){
+          porIdSesPaq[s.id]={id:s.id,fecha:s.fecha,hora:normHoraRec(s.hora),
+            pacId:s.paciente_nombre,pacNom:s.paciente_nombre,psId:s.psicologa,psNom:s.psicologa,
+            terId:s.terapia,terNom:s.terapia,estado:s.estado,saldo:s.saldo||0,tipo:s.tipo||'sesion',notas:s.notas||'',
+            nroSes:s.nro_en_paquete,totalPaq:s.total_paquete,costo:s.costo_total||0,costoTotal:s.costo_total||0,tel:s.paciente_tel||'',
+            maestraNom:s.maestra_nombre||'',maestraTel:s.maestra_tel||'',_sb:s};
+        });
+        DB.sesiones=Object.keys(porIdSesPaq).map(function(k){return porIdSesPaq[k];});
+      }catch(e){console.error('[SB sesiones paquete completo]',e);}
+    }
     if(typeof fillSelects==='function')fillSelects();
     var ap=document.querySelector('.page.active');
     if(ap&&typeof showPage==='function')showPage(ap.id.replace('page-',''));

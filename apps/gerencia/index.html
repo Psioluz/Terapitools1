@@ -1286,7 +1286,7 @@ function _diasTrabajoANum(txt){
           // pasan tal cual a otras partes de la app sin un mapeo que liste
           // sus campos usados, y no vale la pena el riesgo de auditar cada
           // uso a mano por un ahorro chico (son tablas más chicas).
-          _sbAll('sesiones',Object.assign({'select':'id,fecha,hora,paciente_nombre,paciente_tel,psicologa,terapia,estado,tipo,nro_en_paquete,total_paquete,costo_total,saldo,sede,email_registro','order':'fecha.desc,hora.desc'},sedeFiltro(sede))),
+          _sbAll('sesiones',Object.assign({'select':'id,fecha,hora,paciente_nombre,paciente_tel,psicologa,terapia,estado,tipo,nro_en_paquete,total_paquete,costo_total,saldo,sede,email_registro,programa_id','order':'fecha.desc,hora.desc'},sedeFiltro(sede))),
           // es_multisede=false: un profesional externo que atiende en TODAS
           // las sedes (ej. el neuropsicólogo) no es personal del centro -
           // no tiene sueldo/contrato con nosotros y no debe contar en
@@ -1309,7 +1309,7 @@ function _diasTrabajoANum(txt){
           _sbAll('pagos',Object.assign({'select':'*','order':'fecha.desc'},sedeFiltro(sede))),
           _sbAll('gastos',Object.assign({'select':'*','order':'fecha.desc'},sedeFiltro(sede))),
           _sb('asistencia_personal',Object.assign({'select':'id,fecha,psicologa,sede,estado,entrada,registrado_por','order':'fecha.desc','limit':'500'},sedeFiltro(sede))),
-          _sb('programas_paciente',Object.assign({'estado':'eq.activo','select':'id,paciente_nombre,sede,estado,saldo'},sedeFiltro(sede))),
+          _sb('programas_paciente',Object.assign({'estado':'eq.activo','select':'id,paciente_nombre,sede,estado,saldo,created_at'},sedeFiltro(sede))),
           // Primer ingreso real de cada psicóloga a SU app - para que el
           // resumen acumulado de fichas (ver renderFichasIndicador) no la
           // audite por días antes de que siquiera hubiera entrado a usar
@@ -1342,7 +1342,7 @@ function _diasTrabajoANum(txt){
                 estado:s.estado||'programado',tipo:s.tipo||'sesion',
                 nroEnPaq:s.nro_en_paquete||0,totalPaq:s.total_paquete||1,
                 costoTotal:s.costo_total||0,saldo:s.saldo||0,
-                emailRegistro:s.email_registro||''};
+                emailRegistro:s.email_registro||'',programaId:s.programa_id||null};
             }),
             psicologas:psis.map(function(p){
               return {id:p.id,nombre:p.nombre,sede:p.sede,email:p.email,
@@ -1371,7 +1371,7 @@ function _diasTrabajoANum(txt){
             terapias:ters,fichas:fichas,bonos:bonos,
             programas:progs.map(function(pr){
               return {id:pr.id,pacNombre:pr.paciente_nombre||'',sede:pr.sede||'',
-                estado:pr.estado||'activo',saldo:pr.saldo||0};
+                estado:pr.estado||'activo',saldo:pr.saldo||0,createdAt:pr.created_at||''};
             }),
             honorarios:hon.map(function(h){
               return {id:h.id,nombre:h.psicologa_nombre||'',sede:h.sede||'',mes:h.mes||'',
@@ -1802,12 +1802,57 @@ function _saldoMesPac(p,mes){
 // El progreso real de un paquete se calcula de las sesiones (tipo:'paquete',
 // totalPaq) - pacientes.mod/pacientes.paquete son campos heredados que no
 // reflejan el paquete real (viven en programas_paciente/sesiones).
+// Debe aislar SOLO el programa VIGENTE del paciente (igual que recepción,
+// ver _progVigentePac/_paqInfoPac en apps/recepcion) - antes sumaba las
+// sesiones de TODOS los programas que el paciente tuvo alguna vez (pasa
+// seguido: paquetes mensuales que se renuevan cada mes), así que un
+// paciente con varios ciclos ya cerrados mostraba algo como "43/4
+// sesiones" en Alertas, retención/churn siempre cerca de 100% (cualquiera
+// con 2+ ciclos "terminó el paquete" y a la vez "renovó"), y quedaba
+// excluido de "Paquetes por terminar" porque total-hechas salía negativo.
+function _progVigentePac(pacNombre){
+  var progsPac=(G.programas||[]).filter(function(p){return p.pacNombre===pacNombre;})
+    .sort(function(a,b){return(b.createdAt||'').localeCompare(a.createdAt||'');});
+  if(progsPac.length)return progsPac[0];
+  // G.programas solo trae programas con estado "activo". Si el más
+  // reciente del paciente ya no está activo, se deduce directo de
+  // G.sesiones (que sí trae sesiones de programas inactivos): el
+  // programa cuya sesión más nueva tenga la fecha más reciente.
+  var ultimaFechaPorPrograma={};
+  (G.sesiones||[]).forEach(function(s){
+    if(s.pacNombre!==pacNombre||!s.programaId)return;
+    if(!ultimaFechaPorPrograma[s.programaId]||s.fecha>ultimaFechaPorPrograma[s.programaId])ultimaFechaPorPrograma[s.programaId]=s.fecha;
+  });
+  var ids=Object.keys(ultimaFechaPorPrograma);
+  if(!ids.length)return null;
+  ids.sort(function(a,b){return ultimaFechaPorPrograma[b].localeCompare(ultimaFechaPorPrograma[a]);});
+  return{id:ids[0]};
+}
 function _paqInfoPac(p){
-  var ses=(G.sesiones||[]).filter(function(s){return(s.pacNombre===p.nombre||s.pacId===p.id)&&s.tipo==='paquete'&&s.totalPaq;});
+  var progActual=_progVigentePac(p.nombre);
+  var ses=(G.sesiones||[]).filter(function(s){
+    if(!((s.tipo==='paquete'||s.programaId)&&s.totalPaq))return false;
+    if(progActual)return s.programaId===progActual.id;
+    return s.pacNombre===p.nombre||s.pacId===p.id;
+  });
   if(!ses.length)return null;
   var total=Math.max.apply(null,ses.map(function(s){return s.totalPaq||0;}));
   var hechas=ses.filter(function(s){return s.estado==='asistio'||s.estado==='tardanza'||s.estado==='noasistio';}).length;
   return{total:total,hechas:hechas};
+}
+// % de asistencia: dividir entre TODAS las sesiones (incluyendo
+// 'programado' aún no vencidas, 'permiso', 'cancelado', 'reprogramado',
+// 'congelado') inflaba el denominador con sesiones que nunca pudieron
+// "faltar" - daba un % muy por debajo del real y distinto al que calcula
+// Recepción (verificado: 72% con todas las sesiones vs. 94% con el
+// criterio correcto, mismo rango de fechas). Solo cuentan las sesiones
+// que YA pasaron con un resultado real (asistió/tardanza/no asistió).
+function _sesCuentaAsistencia(s){
+  return s.estado==='asistio'||s.estado==='tardanza'||s.estado==='noasistio';
+}
+function _asistPctDe(arr){
+  var cuentan=arr.filter(_sesCuentaAsistencia);
+  return cuentan.length?pct(cuentan.filter(function(s){return s.estado==='asistio'||s.estado==='tardanza';}).length,cuentan.length):0;
 }
 function filtGas(arr){
   var m=getFiltMes(), sd=getFiltSede();
@@ -1899,8 +1944,7 @@ function renderCrecimiento(){
   var semaHtml=
     semaforo(ingMes,ingPrev,true,'💰 Ingresos',fS)+
     semaforo(sesMes.length,sesPrev.length,true,'📅 Sesiones',fN)+
-    semaforo(sesMes.length>0?pct(sesComp,sesMes.length):0,
-      sesPrev.length>0?pct(sesPrev.filter(s=>s.estado==='asistio'||s.estado==='tardanza').length,sesPrev.length):0,true,'✅ Asistencia',fP)+
+    semaforo(_asistPctDe(sesMes),_asistPctDe(sesPrev),true,'✅ Asistencia',fP)+
     semaforo(gasMes,gasPrev,false,'📤 Gastos',fS)+
     semaforo(ingMes-gasMes,ingPrev-gasPrev,true,'💵 Margen Neto',fS);
   setText('semaforoKPIs','');
@@ -2144,7 +2188,7 @@ function renderFinanzas(){
   setText('fPeriodoLbl', periodStr);
 
   // KPIs
-  var asistPct = ses.length?pct(ses.filter(s=>s.estado==='asistio'||s.estado==='tardanza').length,ses.length):0;
+  var asistPct = _asistPctDe(ses);
   var conPaq   = pacs.filter(p=>_paqInfoPac(p)).length;
   // Con un mes puntual elegido, "Saldo Pendiente" debe ser lo que
   // realmente vence ESE mes (cuotas con fecha-checkpoint en el mes +
@@ -3128,6 +3172,11 @@ function renderPersonal(){
     var sesPsic=ses.filter(s=>(s.psNombre||'')===ps.nombre&&s.tipo!=='consulta'&&s.tipo!=='llamada_maestra');
     var asist=sesPsic.filter(s=>s.estado==='asistio'||s.estado==='tardanza').length;
     var noPac=sesPsic.filter(s=>s.estado==='noasistio').length;
+    // El % de asistencia se divide entre las sesiones que YA PASARON con
+    // un resultado real (asistió/tardanza/no asistió) - no entre TODAS
+    // las de sesPsic.length, que incluye programadas a futuro, permisos,
+    // cancelados y reprogramados (ver _asistPctDe).
+    var sesPsicCuentan=sesPsic.filter(_sesCuentaAsistencia).length;
     var numPacs=new Set(sesPsic.map(s=>s.pacNombre)).size;
     var honPs=G.honorarios.filter(h=>h.nombre===ps.nombre&&h.mes===mesPersonal);
     var sueldoPs=honPs.reduce((a,h)=>a+(h.neto||h.montoBase||0),0);
@@ -3164,8 +3213,8 @@ function renderPersonal(){
           ${sueldoPs?'<div class="ps-stat"><div class="ps-stat-v" style="color:var(--purple)">S/'+sueldoPs+'</div><div class="ps-stat-l">Honorarios</div></div>':''}
         </div>
         ${sesPsic.length?`<div style="margin-top:8px">
-          <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Asistencia: ${asist}/${sesPsic.length} (${pct(asist,sesPsic.length)}%)</div>
-          <div class="prog"><div class="pf" style="width:${pct(asist,sesPsic.length)}%;background:${pct(asist,sesPsic.length)>=80?'var(--green)':pct(asist,sesPsic.length)>=60?'var(--orange)':'var(--red)'}"></div></div>
+          <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Asistencia: ${asist}/${sesPsicCuentan} (${pct(asist,sesPsicCuentan)}%)</div>
+          <div class="prog"><div class="pf" style="width:${pct(asist,sesPsicCuentan)}%;background:${pct(asist,sesPsicCuentan)>=80?'var(--green)':pct(asist,sesPsicCuentan)>=60?'var(--orange)':'var(--red)'}"></div></div>
         </div>`:''}
       </div>
     </div>`;
@@ -3321,7 +3370,7 @@ function renderSedes(){
       var sesSd=ses.filter(s=>(s.sede||s._sede||'')===sd);
       var pacSd=pacs.filter(p=>(p.sede||p._sede||'')===sd);
       var psSd =G.psicologas.filter(p=>(p.sede||p._sede||'')===sd);
-      var asistPctSd=sesSd.length?pct(sesSd.filter(s=>s.estado==='asistio'||s.estado==='tardanza').length,sesSd.length):0;
+      var asistPctSd=_asistPctDe(sesSd);
       var ing=pagosF.filter(p=>(p._sede||p.sede)===sd).reduce((a,p)=>a+(p.monto||0),0);
       var sedeInfo=G.sedes.find(s=>s.nombre===sd)||{};
       return`<div class="card" style="border-top:4px solid ${COLORES[idx%COLORES.length]}">
