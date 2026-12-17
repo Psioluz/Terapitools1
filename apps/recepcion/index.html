@@ -9011,7 +9011,8 @@ async function renderHistorial(){
   
   
   const filasTabla=sesPac.concat(filasHuerfanas).sort(function(a,b){
-    return(b.fecha+(b.hora||'')).localeCompare(a.fecha+(a.hora||''));
+    const fh=(b.fecha+(b.hora||'')).localeCompare(a.fecha+(a.hora||''));
+    return fh!==0?fh:(b.terId||'').localeCompare(a.terId||'');
   });
   
   
