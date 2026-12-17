@@ -2707,7 +2707,17 @@ function _rankPaqSesion(s){
   if(!progId||s.tipo!=='paquete')return{rank:s.nroSes,total:s.totalPaq};
   const delPrograma=DB.sesiones.filter(function(x){
     return x._sb&&x._sb.programa_id===progId&&x.tipo==='paquete'&&_ESTADOS_SIN_RANGO_PAQ.indexOf(x.estado)===-1;
-  }).sort(function(a,b){return(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||''));});
+  }).sort(function(a,b){
+    // Dos sesiones a la MISMA fecha+hora (ej. paquete compartido entre
+    // hermanos, una terapia por cada uno en simultáneo) no tenían ningún
+    // criterio de desempate, así que el orden entre ellas dependía de
+    // cómo hubieran llegado de Supabase - a veces Ocupacional salía antes
+    // que Cognitiva conductual y a veces al revés, aunque fuera siempre el
+    // mismo horario compartido (caso Enzo y Lyam Mendoza). Se desempata
+    // por el nombre de la terapia para que el orden sea siempre el mismo.
+    const fh=(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||''));
+    return fh!==0?fh:(a.terId||'').localeCompare(b.terId||'');
+  });
   const idx=delPrograma.findIndex(function(x){return x.id===s.id;});
   
   
@@ -5368,7 +5378,7 @@ async function recalcularSaldoPaciente(pacNombre){
   for(const prog of progs){
     const pagosProg=await sbGet('pagos',{programa_id:'eq.'+prog.id,select:'monto'})||[];
     const totalPagado=Math.round(pagosProg.reduce(function(a,p){return a+(parseFloat(p.monto)||0);},0)*100)/100;
-    const sesionesProg=await sbGet('sesiones',{programa_id:'eq.'+prog.id,tipo:'eq.paquete',select:'id,fecha,hora,nro_en_paquete,estado,saldo,saldo_fijado'})||[];
+    const sesionesProg=await sbGet('sesiones',{programa_id:'eq.'+prog.id,tipo:'eq.paquete',select:'id,fecha,hora,nro_en_paquete,estado,saldo,saldo_fijado,terapia'})||[];
     
     
     
@@ -5397,7 +5407,12 @@ async function recalcularSaldoPaciente(pacNombre){
     
     
     const vivasOrdenadas=vivas.slice().sort(function(a,b){
-      return (a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||''));
+      // Mismo desempate que _rankPaqSesion (ver ahí) para que el cobro de
+      // cada cuota caiga en la MISMA sesión que la recepcionista ve como
+      // "Paq X/Y" en pantalla, incluso cuando dos sesiones comparten fecha
+      // y hora exactas (paquete compartido entre hermanos).
+      const fh=(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||''));
+      return fh!==0?fh:(a.terapia||'').localeCompare(b.terapia||'');
     });
     const checkpoints=_checkpointsDePaquete(prog.nro_sesiones_total,prog.nro_cuotas,prog.costo_total,pacNombre);
     let restante=totalPagado;
