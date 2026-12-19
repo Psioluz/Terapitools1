@@ -5453,7 +5453,12 @@ async function recalcularSaldoPaciente(pacNombre){
   for(const prog of progs){
     const pagosProg=await sbGet('pagos',{programa_id:'eq.'+prog.id,select:'monto'})||[];
     const totalPagado=Math.round(pagosProg.reduce(function(a,p){return a+(parseFloat(p.monto)||0);},0)*100)/100;
-    const sesionesProg=await sbGet('sesiones',{programa_id:'eq.'+prog.id,tipo:'eq.paquete',select:'id,fecha,hora,nro_en_paquete,estado,saldo,saldo_fijado,terapia'})||[];
+    // No se filtra por tipo:'paquete' - un programa de Evaluación o Informe
+    // guarda sus sesiones con ese mismo tipo (no 'paquete'), y programa_id
+    // ya las limita de sobra a las de este programa (caso Luciano Hitler
+    // Panduro: su paquete de Evaluación nunca se recalculaba porque esta
+    // consulta no encontraba ninguna sesión con tipo='paquete').
+    const sesionesProg=await sbGet('sesiones',{programa_id:'eq.'+prog.id,select:'id,fecha,hora,nro_en_paquete,estado,saldo,saldo_fijado,terapia'})||[];
     // Reinicia en 0 el saldo de TODAS sus sesiones del paquete - la
     // cascada de abajo solo vuelve a poner algo en las que de verdad
     // quedan con una cuota pendiente. Las marcadas "saldo_fijado" se
