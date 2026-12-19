@@ -5386,7 +5386,7 @@ async function recalcularSaldoPaciente(pacNombre){
   for(const prog of progs){
     const pagosProg=await sbGet('pagos',{programa_id:'eq.'+prog.id,select:'monto'})||[];
     const totalPagado=Math.round(pagosProg.reduce(function(a,p){return a+(parseFloat(p.monto)||0);},0)*100)/100;
-    const sesionesProg=await sbGet('sesiones',{programa_id:'eq.'+prog.id,tipo:'eq.paquete',select:'id,fecha,hora,nro_en_paquete,estado,saldo,saldo_fijado,terapia'})||[];
+    const sesionesProg=await sbGet('sesiones',{programa_id:'eq.'+prog.id,select:'id,fecha,hora,nro_en_paquete,estado,saldo,saldo_fijado,terapia'})||[];
     
     
     

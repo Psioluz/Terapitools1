@@ -2151,7 +2151,7 @@ async function _recalcProgramaCompleto(progId){
   if(!prog)return null;
   const pagosR=await sbGet('pagos',{programa_id:'eq.'+progId,select:'monto'});
   const totalPagado=Math.round((pagosR.data||[]).reduce(function(a,p){return a+(parseFloat(p.monto)||0);},0)*100)/100;
-  const sesR=await sbGet('sesiones',{programa_id:'eq.'+progId,tipo:'eq.paquete',select:'id,fecha,hora,estado,saldo,saldo_fijado'});
+  const sesR=await sbGet('sesiones',{programa_id:'eq.'+progId,select:'id,fecha,hora,estado,saldo,saldo_fijado'});
   const sesiones=sesR.data||[];
   for(const s of sesiones){
     if(s.saldo_fijado)continue;
