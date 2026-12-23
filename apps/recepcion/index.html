@@ -884,32 +884,13 @@ try{
         </select>
       </div>
       
-      <div id="ag-grp-terapiaSimple" style="display:contents">
-        <div class="form-group">
-          <label class="form-label" id="ag-ps-label">Psicóloga *</label>
-          <select class="form-control" id="ag-ps" onchange="agOnPs()"></select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Tipo de Terapia *</label>
-          <select class="form-control" id="ag-ter" onchange="_agPoblarPsSimple()"></select>
-        </div>
-      </div>
-      
-      <div class="form-group" id="ag-grp-servicio" style="grid-column:1/-1;display:none">
-        <label class="form-label">Seleccionar Servicio</label>
-        <select class="form-control" id="ag-servId" onchange="agOnServ()">
-          <option value="">- Selecciona el servicio -</option>
-        </select>
-        <div id="ag-notaPagoLic" style="display:none;margin-top:6px;font-size:11.5px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;color:#1e40af;font-weight:700"></div>
-      </div>
-      
       <div class="grid g2" id="ag-grp-exclusivo" style="grid-column:1/-1;display:none;gap:8px">
         <div class="form-group" style="margin-bottom:0">
           <label class="form-label">¿Por sesión, por paquete o por informe? *</label>
           <select class="form-control" id="ag-exclusivoModo" onchange="agOnExclusivoModo()">
             <option value="sesion">Por sesión</option>
             <option value="paquete">Por paquete</option>
-            <option value="informe">Informe</option>
+            <option value="informe">Informe Psicológico</option>
           </select>
         </div>
         <div class="form-group" id="ag-grp-exclusivoSesiones" style="margin-bottom:0;display:none">
@@ -919,6 +900,25 @@ try{
         <div class="form-group" style="margin-bottom:0;grid-column:1/-1">
           <label class="form-label">Motivo / autorizado por</label>
           <input class="form-control" id="ag-exclusivoMotivo" placeholder="Ej. convenio, descuento autorizado por...">
+        </div>
+      </div>
+
+      <div class="form-group" id="ag-grp-servicio" style="grid-column:1/-1;display:none">
+        <label class="form-label">Seleccionar Servicio</label>
+        <select class="form-control" id="ag-servId" onchange="agOnServ()">
+          <option value="">- Selecciona el servicio -</option>
+        </select>
+        <div id="ag-notaPagoLic" style="display:none;margin-top:6px;font-size:11.5px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;color:#1e40af;font-weight:700"></div>
+      </div>
+
+      <div id="ag-grp-terapiaSimple" style="display:contents">
+        <div class="form-group">
+          <label class="form-label" id="ag-ps-label">Psicóloga *</label>
+          <select class="form-control" id="ag-ps" onchange="agOnPs()"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tipo de Terapia *</label>
+          <select class="form-control" id="ag-ter" onchange="_agPoblarPsSimple()"></select>
         </div>
       </div>
       <div id="ag-grp-fechaHora" style="display:contents">
@@ -5549,10 +5549,10 @@ async function guardarPaqueteFlujo(){
     } else if(esExclusivo){
       costoTotal=parseFloat(document.getElementById('ag-costo').value)||0;
       totalSesiones=Math.max(1,parseInt(document.getElementById('ag-exclusivoSesiones')?.value)||1);
-      if(costoTotal<=0){showToast('Indica el costo del '+(esInformeExclusivo?'informe':'paquete')+' exclusivo','error');return;}
+      if(costoTotal<=0){showToast('Indica el costo del '+(esInformeExclusivo?'informe psicológico':'paquete')+' exclusivo','error');return;}
       adelantoAcum=adelanto;saldo=Math.max(0,costoTotal-adelanto);
       const nombrePaqExcl=esInformeExclusivo?
-        ('Informe - Precio exclusivo ('+totalSesiones+' ses.)'):
+        ('Informe Psicológico - Precio exclusivo ('+totalSesiones+' ses.)'):
         ('Precio exclusivo ('+totalSesiones+' ses.)');
       const progRows=await sbPost('programas_paciente',{paciente_nombre:pac.nombre,sede:DB.sede,
         paquete_nombre:nombrePaqExcl,tipo:(esInformeExclusivo?'Informe':'paquete'),nro_sesiones_total:totalSesiones,
