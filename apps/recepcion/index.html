@@ -3697,7 +3697,12 @@ function agCargarFilasDesdeProgPendiente(){
     cont.innerHTML='';agAgregarFilaTerapia();
     return;
   }
-  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progRow.id&&s.estado==='programado';})
+  // Las reprogramadas individualmente a una fecha puntual (notas "Reprog.
+  // de ...") son una excepción puntual, no parte del patrón semanal: no se
+  // muestran como fila editable aquí, para que esta pantalla nunca las
+  // vuelva a generar como si fueran una asistencia distinta (pasó con
+  // Joshua De la Cruz Bravo - ver reemplazarPendientesPaquete).
+  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progRow.id&&s.estado==='programado'&&!/^Reprog\. de /.test(s.notas||'');})
     .sort(function(a,b){return(a.nroSes||0)-(b.nroSes||0);});
   if(!pendientes.length){
     if(preview){
@@ -4653,7 +4658,9 @@ async function generarSesionesRecurrentes(o){
 // (no solo terapia+psicóloga) porque eso es lo que de verdad identifica una
 // asistencia - dos días distintos de la misma terapia son dos asistencias.
 function _agHayFrecuenciaNueva(progId){
-  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progId&&s.estado==='programado';});
+  // Excluye las reprogramadas individualmente (ver reemplazarPendientesPaquete):
+  // no son parte del patrón semanal y no deben contar como "combo existente".
+  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progId&&s.estado==='programado'&&!/^Reprog\. de /.test(s.notas||'');});
   if(!pendientes.length)return false;
   const existentes={};
   pendientes.forEach(function(s){
@@ -4759,7 +4766,13 @@ async function reemplazarPendientesPaquete(){
   // "reprogramada" deja su fila vieja en la base con el mismo nro que su
   // reemplazo pendiente, y recontar "no programadas" duplicaría/saltaría
   // números.
-  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progRow.id&&s.estado==='programado';})
+  // Las reprogramadas individualmente a una fecha puntual (notas "Reprog.
+  // de ...") quedan FUERA de este diff/reflow - son una excepción puntual,
+  // no parte del patrón semanal, y nunca deben tratarse como "combo sin
+  // cubrir" solo porque su día/hora ya no calza con la fila normal de esa
+  // psicóloga en el formulario (pasó con Joshua De la Cruz Bravo: se
+  // generaron duplicadas en su fecha original, ya reprogramada a otro día).
+  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progRow.id&&s.estado==='programado'&&!/^Reprog\. de /.test(s.notas||'');})
     .sort(function(a,b){return(a.nroSes||0)-(b.nroSes||0);});
   if(!pendientes.length){
     showToast('Este paquete no tiene sesiones pendientes por cambiar - todas ya se realizaron o no se han agendado','error');return;
