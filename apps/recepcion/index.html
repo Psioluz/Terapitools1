@@ -918,14 +918,15 @@ try{
            precio_paciente para auditoría). -->
       <div class="grid g2" id="ag-grp-exclusivo" style="grid-column:1/-1;display:none;gap:8px">
         <div class="form-group" style="margin-bottom:0">
-          <label class="form-label">¿Por sesión o por paquete? *</label>
+          <label class="form-label">¿Por sesión, por paquete o por informe? *</label>
           <select class="form-control" id="ag-exclusivoModo" onchange="agOnExclusivoModo()">
             <option value="sesion">Por sesión</option>
             <option value="paquete">Por paquete</option>
+            <option value="informe">Informe</option>
           </select>
         </div>
         <div class="form-group" id="ag-grp-exclusivoSesiones" style="margin-bottom:0;display:none">
-          <label class="form-label">Número de sesiones del paquete *</label>
+          <label class="form-label" id="ag-lbl-exclusivoSesiones">Número de sesiones del paquete *</label>
           <input type="number" class="form-control" id="ag-exclusivoSesiones" min="1" value="1" oninput="agActualizarResumen()">
         </div>
         <div class="form-group" style="margin-bottom:0;grid-column:1/-1">
@@ -3564,7 +3565,7 @@ function agOnProgExist(){
   const progId=document.getElementById('ag-progExist')?.value||'';
   const tipo=document.getElementById('ag-tipo')?.value;
   const exclusivoModo=document.getElementById('ag-exclusivoModo')?.value||'sesion';
-  const esExclusivo=tipo==='exclusivo'&&exclusivoModo==='paquete';
+  const esExclusivo=tipo==='exclusivo'&&(exclusivoModo==='paquete'||exclusivoModo==='informe');
   // Un servicio de catálogo multisesión (Informe, Evaluación...) fija su
   // costo y número de sesiones por la tarifa ya elegida en "ag-servId"
   // (ver agOnServ) - el selector "Seleccionar Paquete"/"Categoría" es
@@ -3791,7 +3792,8 @@ function agOnTipo(){
   const tipo=document.getElementById('ag-tipo').value;
   const esExclusivo=tipo==='exclusivo';
   const exclusivoModo=document.getElementById('ag-exclusivoModo')?.value||'sesion';
-  const esPaqueteNuevo=(tipo==='paquete'||(esExclusivo&&exclusivoModo==='paquete'))&&!_reprogDe;
+  const esMultiSesionExclusivo=exclusivoModo==='paquete'||exclusivoModo==='informe';
+  const esPaqueteNuevo=(tipo==='paquete'||(esExclusivo&&esMultiSesionExclusivo))&&!_reprogDe;
   const grpServ=document.getElementById('ag-grp-servicio');
   const grpSimple=document.getElementById('ag-grp-terapiaSimple');
   const grpFH=document.getElementById('ag-grp-fechaHora');
@@ -3807,7 +3809,9 @@ function agOnTipo(){
   // crear una cita nueva).
   if(grpServ)grpServ.style.display=(tipo&&tipo!=='paquete'&&tipo!=='adelanto'&&!esExclusivo&&!_reprogDe)?'block':'none';
   if(grpExclusivo)grpExclusivo.style.display=esExclusivo?'grid':'none';
-  if(grpExclusivoSes)grpExclusivoSes.style.display=(esExclusivo&&exclusivoModo==='paquete')?'block':'none';
+  if(grpExclusivoSes)grpExclusivoSes.style.display=(esExclusivo&&esMultiSesionExclusivo)?'block':'none';
+  const lblExclusivoSes=document.getElementById('ag-lbl-exclusivoSesiones');
+  if(lblExclusivoSes)lblExclusivoSes.textContent=exclusivoModo==='informe'?'Número de sesiones del informe *':'Número de sesiones del paquete *';
 
   if(esPaqueteNuevo){
     if(grpSimple)grpSimple.style.display='none';
@@ -4699,7 +4703,7 @@ function agGuardarDesdeModal(){
   setTimeout(function(){_agGuardando=false;if(btn)btn.disabled=false;},3000);
   const tipo=document.getElementById('ag-tipo').value;
   const exclusivoModo=document.getElementById('ag-exclusivoModo')?.value||'sesion';
-  const esPaqueteExclusivo=tipo==='exclusivo'&&exclusivoModo==='paquete';
+  const esPaqueteExclusivo=tipo==='exclusivo'&&(exclusivoModo==='paquete'||exclusivoModo==='informe');
   // Servicios (Informe, Evaluación, etc.) cuya tarifa consta de varias
   // sesiones se registran igual que un paquete (ver agOnServ).
   const servId=(tipo&&tipo!=='paquete'&&tipo!=='adelanto'&&tipo!=='exclusivo')?(document.getElementById('ag-servId')?.value||''):'';
@@ -5551,11 +5555,17 @@ async function guardarPaqueteFlujo(){
   let nroCuotas=Math.max(1,parseInt(document.getElementById('ag-cuotas')?.value)||1);
   const tipoSel=document.getElementById('ag-tipo').value;
   const esExclusivo=tipoSel==='exclusivo';
+  const exclusivoModoSel=document.getElementById('ag-exclusivoModo')?.value||'sesion';
+  // "Precio exclusivo - Informe" es un Informe con costo/sesiones a medida
+  // (no del catálogo) - se registra como tipo 'Informe', igual que un
+  // Informe del catálogo, para que se distinga de un paquete de terapia
+  // normal en Historial/Agenda (badges, reportes de gerencia, etc.)
+  const esInformeExclusivo=esExclusivo&&exclusivoModoSel==='informe';
   // Servicios (Informe, Evaluación...) con varias sesiones en su tarifa
   // registran su propio tipo real, en vez del genérico "paquete" - así se
   // distinguen en Historial/Agenda de un paquete de sesiones normal.
   const esServicioTipo=tipoSel&&tipoSel!=='paquete'&&tipoSel!=='adelanto'&&!esExclusivo;
-  const tipoRegistro=esServicioTipo?tipoSel:'paquete';
+  const tipoRegistro=esInformeExclusivo?'Informe':(esServicioTipo?tipoSel:'paquete');
 
   const filas=[];
   document.querySelectorAll('#ag-terapiaRows .ag-terapia-row').forEach(function(row){
@@ -5614,11 +5624,13 @@ async function guardarPaqueteFlujo(){
     } else if(esExclusivo){
       costoTotal=parseFloat(document.getElementById('ag-costo').value)||0;
       totalSesiones=Math.max(1,parseInt(document.getElementById('ag-exclusivoSesiones')?.value)||1);
-      if(costoTotal<=0){showToast('Indica el costo del paquete exclusivo','error');return;}
+      if(costoTotal<=0){showToast('Indica el costo del '+(esInformeExclusivo?'informe':'paquete')+' exclusivo','error');return;}
       adelantoAcum=adelanto;saldo=Math.max(0,costoTotal-adelanto);
-      const nombrePaqExcl='Precio exclusivo ('+totalSesiones+' ses.)';
+      const nombrePaqExcl=esInformeExclusivo?
+        ('Informe - Precio exclusivo ('+totalSesiones+' ses.)'):
+        ('Precio exclusivo ('+totalSesiones+' ses.)');
       const progRows=await sbPost('programas_paciente',{paciente_nombre:pac.nombre,sede:DB.sede,
-        paquete_nombre:nombrePaqExcl,tipo:'paquete',nro_sesiones_total:totalSesiones,
+        paquete_nombre:nombrePaqExcl,tipo:(esInformeExclusivo?'Informe':'paquete'),nro_sesiones_total:totalSesiones,
         costo_total:costoTotal,adelanto_acumulado:adelantoAcum,saldo:saldo,nro_cuotas:nroCuotas,
         fecha_inicio:fechaInicio||today(),estado:'activo',registrado_por:DB.usuario||'',
         categoria:document.getElementById('ag-paqCategoria')?.value||'ninos'});
