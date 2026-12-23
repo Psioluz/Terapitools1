@@ -5043,13 +5043,27 @@ async function _vincularPagosHuerfanosAPrograma(pacNombre,sede,progId){
   
   
   
+  // OJO: esto debe sumar solo lo que las sueltas TODAVÍA deben (saldo>0),
+  // no su costo_total completo - una suelta ya pagada (saldo=0, ej. una
+  // sesión semanal de toda la vida que el paciente paga cada vez que
+  // asiste) no necesita nada de este pool, así que no debe "reservarse"
+  // plata para ella. Antes sumaba costo_total de TODA suelta no
+  // cancelada/permiso/reprogramada sin mirar el saldo, así que cualquier
+  // paciente con historial de sueltas ya pagadas (lo normal: la mayoría
+  // de pacientes atienden sesiones sueltas semana a semana aparte de sus
+  // paquetes) inflaba este "presupuesto protegido" muy por encima del
+  // huérfano real, dejando disponibleParaPaquete en 0 y el pago huérfano
+  // sin vincularse nunca - pasó con Josue Felipe Adrian Salazar Marqui:
+  // un pago de S/180 "Pago de informe" quedó sin vincular a su paquete de
+  // Informe recién creado porque sus ~11 sueltas de S/38 YA PAGADAS (S/418
+  // en total) "consumían" todo el huérfano en este cálculo.
   let costoSueltasPendientes=0;
   try{
     const sueltas=await sbGet('sesiones',{paciente_nombre:'eq.'+pacNombre,sede:'eq.'+sede,
-      programa_id:'is.null',select:'costo_total,estado,tipo'})||[];
+      programa_id:'is.null',select:'saldo,estado,tipo'})||[];
     costoSueltasPendientes=sueltas.filter(function(s){
-      return s.tipo!=='paquete'&&['cancelado','permiso','reprogramado'].indexOf(s.estado)===-1;
-    }).reduce(function(a,s){return a+(parseFloat(s.costo_total)||0);},0);
+      return s.tipo!=='paquete'&&['cancelado','permiso','reprogramado'].indexOf(s.estado)===-1&&(parseFloat(s.saldo)||0)>0.004;
+    }).reduce(function(a,s){return a+(parseFloat(s.saldo)||0);},0);
   }catch(e){console.error('[vincular pagos huérfanos - sueltas]',e);}
   const disponibleParaPaquete=Math.max(0,Math.round((totalHuerfanos-costoSueltasPendientes)*100)/100);
 
