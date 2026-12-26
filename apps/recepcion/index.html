@@ -893,6 +893,33 @@ try{
         </select>
       </div>
       
+      <div class="grid g2" id="ag-grp-exclusivo" style="grid-column:1/-1;display:none;gap:8px">
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label">¿Por sesión, por paquete o por informe? *</label>
+          <select class="form-control" id="ag-exclusivoModo" onchange="agOnExclusivoModo()">
+            <option value="sesion">Por sesión</option>
+            <option value="paquete">Por paquete</option>
+            <option value="informe">Informe Psicológico</option>
+          </select>
+        </div>
+        <div class="form-group" id="ag-grp-exclusivoSesiones" style="margin-bottom:0;display:none">
+          <label class="form-label" id="ag-lbl-exclusivoSesiones">Número de sesiones del paquete *</label>
+          <input type="number" class="form-control" id="ag-exclusivoSesiones" min="1" value="1" oninput="agActualizarResumen()">
+        </div>
+        <div class="form-group" style="margin-bottom:0;grid-column:1/-1">
+          <label class="form-label">Motivo / autorizado por</label>
+          <input class="form-control" id="ag-exclusivoMotivo" placeholder="Ej. convenio, descuento autorizado por...">
+        </div>
+      </div>
+
+      <div class="form-group" id="ag-grp-servicio" style="grid-column:1/-1;display:none">
+        <label class="form-label">Seleccionar Servicio</label>
+        <select class="form-control" id="ag-servId" onchange="agOnServ()">
+          <option value="">- Selecciona el servicio -</option>
+        </select>
+        <div id="ag-notaPagoLic" style="display:none;margin-top:6px;font-size:11.5px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;color:#1e40af;font-weight:700"></div>
+      </div>
+
       <div id="ag-grp-terapiaSimple" style="display:contents">
         <div class="form-group">
           <label class="form-label" id="ag-ps-label">Psicóloga *</label>
@@ -901,32 +928,6 @@ try{
         <div class="form-group">
           <label class="form-label">Tipo de Terapia *</label>
           <select class="form-control" id="ag-ter" onchange="_agPoblarPsSimple()"></select>
-        </div>
-      </div>
-      
-      <div class="form-group" id="ag-grp-servicio" style="grid-column:1/-1;display:none">
-        <label class="form-label">Seleccionar Servicio</label>
-        <select class="form-control" id="ag-servId" onchange="agOnServ()">
-          <option value="">- Selecciona el servicio -</option>
-        </select>
-        <div id="ag-notaPagoLic" style="display:none;margin-top:6px;font-size:11.5px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;color:#1e40af;font-weight:700"></div>
-      </div>
-      
-      <div class="grid g2" id="ag-grp-exclusivo" style="grid-column:1/-1;display:none;gap:8px">
-        <div class="form-group" style="margin-bottom:0">
-          <label class="form-label">¿Por sesión o por paquete? *</label>
-          <select class="form-control" id="ag-exclusivoModo" onchange="agOnExclusivoModo()">
-            <option value="sesion">Por sesión</option>
-            <option value="paquete">Por paquete</option>
-          </select>
-        </div>
-        <div class="form-group" id="ag-grp-exclusivoSesiones" style="margin-bottom:0;display:none">
-          <label class="form-label">Número de sesiones del paquete *</label>
-          <input type="number" class="form-control" id="ag-exclusivoSesiones" min="1" value="1" oninput="agActualizarResumen()">
-        </div>
-        <div class="form-group" style="margin-bottom:0;grid-column:1/-1">
-          <label class="form-label">Motivo / autorizado por</label>
-          <input class="form-control" id="ag-exclusivoMotivo" placeholder="Ej. convenio, descuento autorizado por...">
         </div>
       </div>
       <div id="ag-grp-fechaHora" style="display:contents">
@@ -3562,7 +3563,7 @@ function agOnProgExist(){
   const progId=document.getElementById('ag-progExist')?.value||'';
   const tipo=document.getElementById('ag-tipo')?.value;
   const exclusivoModo=document.getElementById('ag-exclusivoModo')?.value||'sesion';
-  const esExclusivo=tipo==='exclusivo'&&exclusivoModo==='paquete';
+  const esExclusivo=tipo==='exclusivo'&&(exclusivoModo==='paquete'||exclusivoModo==='informe');
   
   
   
@@ -3695,7 +3696,12 @@ function agCargarFilasDesdeProgPendiente(){
     cont.innerHTML='';agAgregarFilaTerapia();
     return;
   }
-  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progRow.id&&s.estado==='programado';})
+  // Las reprogramadas individualmente a una fecha puntual (notas "Reprog.
+  // de ...") son una excepción puntual, no parte del patrón semanal: no se
+  // muestran como fila editable aquí, para que esta pantalla nunca las
+  // vuelva a generar como si fueran una asistencia distinta (pasó con
+  // Joshua De la Cruz Bravo - ver reemplazarPendientesPaquete).
+  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progRow.id&&s.estado==='programado'&&!/^Reprog\. de /.test(s.notas||'');})
     .sort(function(a,b){return(a.nroSes||0)-(b.nroSes||0);});
   if(!pendientes.length){
     if(preview){
@@ -3784,7 +3790,8 @@ function agOnTipo(){
   const tipo=document.getElementById('ag-tipo').value;
   const esExclusivo=tipo==='exclusivo';
   const exclusivoModo=document.getElementById('ag-exclusivoModo')?.value||'sesion';
-  const esPaqueteNuevo=(tipo==='paquete'||(esExclusivo&&exclusivoModo==='paquete'))&&!_reprogDe;
+  const esMultiSesionExclusivo=exclusivoModo==='paquete'||exclusivoModo==='informe';
+  const esPaqueteNuevo=(tipo==='paquete'||(esExclusivo&&esMultiSesionExclusivo))&&!_reprogDe;
   const grpServ=document.getElementById('ag-grp-servicio');
   const grpSimple=document.getElementById('ag-grp-terapiaSimple');
   const grpFH=document.getElementById('ag-grp-fechaHora');
@@ -3800,7 +3807,9 @@ function agOnTipo(){
   
   if(grpServ)grpServ.style.display=(tipo&&tipo!=='paquete'&&tipo!=='adelanto'&&!esExclusivo&&!_reprogDe)?'block':'none';
   if(grpExclusivo)grpExclusivo.style.display=esExclusivo?'grid':'none';
-  if(grpExclusivoSes)grpExclusivoSes.style.display=(esExclusivo&&exclusivoModo==='paquete')?'block':'none';
+  if(grpExclusivoSes)grpExclusivoSes.style.display=(esExclusivo&&esMultiSesionExclusivo)?'block':'none';
+  const lblExclusivoSes=document.getElementById('ag-lbl-exclusivoSesiones');
+  if(lblExclusivoSes)lblExclusivoSes.textContent=exclusivoModo==='informe'?'Número de sesiones del informe *':'Número de sesiones del paquete *';
 
   if(esPaqueteNuevo){
     if(grpSimple)grpSimple.style.display='none';
@@ -4645,7 +4654,9 @@ async function generarSesionesRecurrentes(o){
 
 
 function _agHayFrecuenciaNueva(progId){
-  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progId&&s.estado==='programado';});
+  // Excluye las reprogramadas individualmente (ver reemplazarPendientesPaquete):
+  // no son parte del patrón semanal y no deben contar como "combo existente".
+  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progId&&s.estado==='programado'&&!/^Reprog\. de /.test(s.notas||'');});
   if(!pendientes.length)return false;
   const existentes={};
   pendientes.forEach(function(s){
@@ -4684,7 +4695,7 @@ function agGuardarDesdeModal(){
   setTimeout(function(){_agGuardando=false;if(btn)btn.disabled=false;},3000);
   const tipo=document.getElementById('ag-tipo').value;
   const exclusivoModo=document.getElementById('ag-exclusivoModo')?.value||'sesion';
-  const esPaqueteExclusivo=tipo==='exclusivo'&&exclusivoModo==='paquete';
+  const esPaqueteExclusivo=tipo==='exclusivo'&&(exclusivoModo==='paquete'||exclusivoModo==='informe');
   
   
   const servId=(tipo&&tipo!=='paquete'&&tipo!=='adelanto'&&tipo!=='exclusivo')?(document.getElementById('ag-servId')?.value||''):'';
@@ -4751,7 +4762,13 @@ async function reemplazarPendientesPaquete(){
   
   
   
-  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progRow.id&&s.estado==='programado';})
+  // Las reprogramadas individualmente a una fecha puntual (notas "Reprog.
+  // de ...") quedan FUERA de este diff/reflow - son una excepción puntual,
+  // no parte del patrón semanal, y nunca deben tratarse como "combo sin
+  // cubrir" solo porque su día/hora ya no calza con la fila normal de esa
+  // psicóloga en el formulario (pasó con Joshua De la Cruz Bravo: se
+  // generaron duplicadas en su fecha original, ya reprogramada a otro día).
+  const pendientes=DB.sesiones.filter(function(s){return s._sb&&s._sb.programa_id===progRow.id&&s.estado==='programado'&&!/^Reprog\. de /.test(s.notas||'');})
     .sort(function(a,b){return(a.nroSes||0)-(b.nroSes||0);});
   if(!pendientes.length){
     showToast('Este paquete no tiene sesiones pendientes por cambiar - todas ya se realizaron o no se han agendado','error');return;
@@ -5081,13 +5098,27 @@ async function _vincularPagosHuerfanosAPrograma(pacNombre,sede,progId){
   
   
   
+  // OJO: esto debe sumar solo lo que las sueltas TODAVÍA deben (saldo>0),
+  // no su costo_total completo - una suelta ya pagada (saldo=0, ej. una
+  // sesión semanal de toda la vida que el paciente paga cada vez que
+  // asiste) no necesita nada de este pool, así que no debe "reservarse"
+  // plata para ella. Antes sumaba costo_total de TODA suelta no
+  // cancelada/permiso/reprogramada sin mirar el saldo, así que cualquier
+  // paciente con historial de sueltas ya pagadas (lo normal: la mayoría
+  // de pacientes atienden sesiones sueltas semana a semana aparte de sus
+  // paquetes) inflaba este "presupuesto protegido" muy por encima del
+  // huérfano real, dejando disponibleParaPaquete en 0 y el pago huérfano
+  // sin vincularse nunca - pasó con Josue Felipe Adrian Salazar Marqui:
+  // un pago de S/180 "Pago de informe" quedó sin vincular a su paquete de
+  // Informe recién creado porque sus ~11 sueltas de S/38 YA PAGADAS (S/418
+  // en total) "consumían" todo el huérfano en este cálculo.
   let costoSueltasPendientes=0;
   try{
     const sueltas=await sbGet('sesiones',{paciente_nombre:'eq.'+pacNombre,sede:'eq.'+sede,
-      programa_id:'is.null',select:'costo_total,estado,tipo'})||[];
+      programa_id:'is.null',select:'saldo,estado,tipo'})||[];
     costoSueltasPendientes=sueltas.filter(function(s){
-      return s.tipo!=='paquete'&&['cancelado','permiso','reprogramado'].indexOf(s.estado)===-1;
-    }).reduce(function(a,s){return a+(parseFloat(s.costo_total)||0);},0);
+      return s.tipo!=='paquete'&&['cancelado','permiso','reprogramado'].indexOf(s.estado)===-1&&(parseFloat(s.saldo)||0)>0.004;
+    }).reduce(function(a,s){return a+(parseFloat(s.saldo)||0);},0);
   }catch(e){console.error('[vincular pagos huérfanos - sueltas]',e);}
   const disponibleParaPaquete=Math.max(0,Math.round((totalHuerfanos-costoSueltasPendientes)*100)/100);
 
@@ -5441,7 +5472,7 @@ async function recalcularSaldoPaciente(pacNombre){
   for(const prog of progs){
     const pagosProg=await sbGet('pagos',{programa_id:'eq.'+prog.id,select:'monto'})||[];
     const totalPagado=Math.round(pagosProg.reduce(function(a,p){return a+(parseFloat(p.monto)||0);},0)*100)/100;
-    const sesionesProg=await sbGet('sesiones',{programa_id:'eq.'+prog.id,tipo:'eq.paquete',select:'id,fecha,hora,nro_en_paquete,estado,saldo,saldo_fijado,terapia'})||[];
+    const sesionesProg=await sbGet('sesiones',{programa_id:'eq.'+prog.id,select:'id,fecha,hora,nro_en_paquete,estado,saldo,saldo_fijado,terapia'})||[];
     
     
     
@@ -5521,11 +5552,14 @@ async function guardarPaqueteFlujo(){
   let nroCuotas=Math.max(1,parseInt(document.getElementById('ag-cuotas')?.value)||1);
   const tipoSel=document.getElementById('ag-tipo').value;
   const esExclusivo=tipoSel==='exclusivo';
-  
-  
-  
+  const exclusivoModoSel=document.getElementById('ag-exclusivoModo')?.value||'sesion';
+  // "Precio exclusivo - Informe" es un Informe con costo/sesiones a medida
+  // (no del catálogo) - se registra como tipo 'Informe', igual que un
+  // Informe del catálogo, para que se distinga de un paquete de terapia
+  // normal en Historial/Agenda (badges, reportes de gerencia, etc.)
+  const esInformeExclusivo=esExclusivo&&exclusivoModoSel==='informe';
   const esServicioTipo=tipoSel&&tipoSel!=='paquete'&&tipoSel!=='adelanto'&&!esExclusivo;
-  const tipoRegistro=esServicioTipo?tipoSel:'paquete';
+  const tipoRegistro=esInformeExclusivo?'Informe':(esServicioTipo?tipoSel:'paquete');
 
   const filas=[];
   document.querySelectorAll('#ag-terapiaRows .ag-terapia-row').forEach(function(row){
@@ -5584,11 +5618,13 @@ async function guardarPaqueteFlujo(){
     } else if(esExclusivo){
       costoTotal=parseFloat(document.getElementById('ag-costo').value)||0;
       totalSesiones=Math.max(1,parseInt(document.getElementById('ag-exclusivoSesiones')?.value)||1);
-      if(costoTotal<=0){showToast('Indica el costo del paquete exclusivo','error');return;}
+      if(costoTotal<=0){showToast('Indica el costo del '+(esInformeExclusivo?'informe psicológico':'paquete')+' exclusivo','error');return;}
       adelantoAcum=adelanto;saldo=Math.max(0,costoTotal-adelanto);
-      const nombrePaqExcl='Precio exclusivo ('+totalSesiones+' ses.)';
+      const nombrePaqExcl=esInformeExclusivo?
+        ('Informe Psicológico - Precio exclusivo ('+totalSesiones+' ses.)'):
+        ('Precio exclusivo ('+totalSesiones+' ses.)');
       const progRows=await sbPost('programas_paciente',{paciente_nombre:pac.nombre,sede:DB.sede,
-        paquete_nombre:nombrePaqExcl,tipo:'paquete',nro_sesiones_total:totalSesiones,
+        paquete_nombre:nombrePaqExcl,tipo:(esInformeExclusivo?'Informe':'paquete'),nro_sesiones_total:totalSesiones,
         costo_total:costoTotal,adelanto_acumulado:adelantoAcum,saldo:saldo,nro_cuotas:nroCuotas,
         fecha_inicio:fechaInicio||today(),estado:'activo',registrado_por:DB.usuario||'',
         categoria:document.getElementById('ag-paqCategoria')?.value||'ninos'});
