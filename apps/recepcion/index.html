@@ -107,6 +107,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .btn-danger{background:var(--red);color:#fff}.btn-danger:hover{background:#dc2626}
 .btn-outline{background:#fff;border:1.5px solid var(--border);color:var(--text)}
 .btn-outline:hover{border-color:var(--accent);color:var(--accent)}
+/* ── POPUP "VER MÁS" (fila de Historial Clínico) ── */
+#verMasPopup{display:none;position:fixed;flex-direction:column;z-index:500;background:#fff;
+  border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);
+  padding:4px;min-width:170px}
+.btn-vermas-item{display:block;width:100%;text-align:left;background:none;border:none;
+  padding:9px 10px;border-radius:7px;font-size:13px;font-weight:600;color:var(--text);
+  cursor:pointer}
+.btn-vermas-item:hover{background:var(--bg)}
 .btn-cyan{background:var(--cyan);color:#fff}.btn-sm{padding:5px 10px;font-size:11px;border-radius:7px}
 
 
@@ -861,6 +869,7 @@ try{
     <button class="modal-close" onclick="cancelarModalAgendar()">✕</button>
   </div>
   <div class="modal-body">
+    <div id="ag-sesion-original-pill" style="display:none;margin-bottom:10px;background:#fdf4ff;border:1px solid #e9d5ff;border-radius:9px;padding:8px 12px;font-size:12.5px;font-weight:700;color:#6b21a8"></div>
     <div class="alert al-info" style="margin-bottom:10px;font-size:11.5px">
       ℹ️ Cada sesión que agendas es de <strong>un paciente + una psicóloga + una terapia</strong>. Un paquete
       puede repartirse entre varias terapias/psicólogas (ej. de 20 sesiones, 12 de Lenguaje y 8 de Ocupacional):
@@ -1475,6 +1484,46 @@ try{
   <div class="modal-footer">
     <button class="btn btn-outline" onclick="closeModal('modalCancelarSesion')">Cerrar</button>
     <button class="btn btn-danger" onclick="confirmarCancelarConMotivo()">🚫 Confirmar cancelación</button>
+  </div>
+</div>
+</div>
+
+<!-- POPUP "VER MÁS" (fila de Historial Clínico): un solo contenedor
+     compartido, reposicionado por JS junto al botón que lo abrió -->
+<div id="verMasPopup"></div>
+
+<!-- MODAL EDITAR FILA (psicóloga/terapia/fecha/hora de una sesión, sin
+     crear una fila nueva ni un registro en reprogramaciones) -->
+<div class="modal-overlay" id="modalEditarSesion">
+<div class="modal">
+  <div class="modal-header">
+    <div class="modal-title">✏️ Editar fila</div>
+    <button class="modal-close" onclick="closeModal('modalEditarSesion')">✕</button>
+  </div>
+  <div class="modal-body">
+    <div id="editar-info" style="background:#eff6ff;border-radius:10px;padding:10px;margin-bottom:14px;font-size:12.5px;color:#1e3a8a"></div>
+    <input type="hidden" id="edit-ses-id">
+    <div class="form-group">
+      <label class="form-label">Psicóloga</label>
+      <select class="form-control" id="edit-ps" onchange="editOnPs()"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Tipo de terapia</label>
+      <select class="form-control" id="edit-ter" onchange="editOnTer()"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Fecha</label>
+      <input type="date" class="form-control" id="edit-fecha" onchange="editOnFecha()">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Hora</label>
+      <select class="form-control" id="edit-hora"></select>
+    </div>
+    <div style="font-size:11.5px;color:var(--muted)">Paciente, costo y número de paquete no se tocan aquí - para eso usa Reprogramar.</div>
+  </div>
+  <div class="modal-footer">
+    <button class="btn btn-outline" onclick="closeModal('modalEditarSesion')">Cerrar</button>
+    <button class="btn btn-primary" onclick="guardarEditarSesion()">💾 Guardar cambios</button>
   </div>
 </div>
 </div>
@@ -3341,6 +3390,8 @@ function abrirModalAgendar(fecha,hora,sesOrig){
   if(respSelReprog)respSelReprog.value='paciente';
   _toggleResponsableReprog();
   if(!sesOrig)_reprogDe=null;
+  const elPillOrig=document.getElementById('ag-sesion-original-pill');
+  if(elPillOrig)elPillOrig.style.display='none';
 
   if(sesOrig){
     
@@ -3350,14 +3401,18 @@ function abrirModalAgendar(fecha,hora,sesOrig){
     const elT=document.getElementById('ag-ter');if(elT)elT.value=sesOrig.terId;
     document.getElementById('ag-tipo').value=sesOrig.tipo||'paquete';
     document.getElementById('ag-notas').value='Reprog. de '+fmtF(sesOrig.fecha)+' '+sesOrig.hora;
+    if(elPillOrig){
+      elPillOrig.innerHTML='📌 Sesión original: '+fmtF(sesOrig.fecha)+' '+sesOrig.hora+' · '+(getPac(sesOrig.pacId).nombre||'-')+' · '+(getPs(sesOrig.psId).nombre||'-').replace('Lic.','').trim()+' · '+(getTer(sesOrig.terId).nombre||'-');
+      elPillOrig.style.display='block';
+    }
     
     
     
     
     
-    if(elPSearch){elPSearch.disabled=true;elPSearch.style.background='#f1f5f9';elPSearch.style.color='#94a3b8';}
+    if(elPSearch){elPSearch.disabled=true;elPSearch.style.background='#f1f5f9';elPSearch.style.color='#475569';}
     const elTipoLock=document.getElementById('ag-tipo');
-    if(elTipoLock){elTipoLock.disabled=true;elTipoLock.style.background='#f1f5f9';elTipoLock.style.color='#94a3b8';}
+    if(elTipoLock){elTipoLock.disabled=true;elTipoLock.style.background='#f1f5f9';elTipoLock.style.color='#475569';}
   }
 
   agOnPs();
@@ -9233,7 +9288,7 @@ async function renderHistorial(){
             ((s.totalPaq||1)>1?s.tipo+' '+_paqLabel(s):s.tipo))+'</span></td>'+
           '<td style="white-space:nowrap">'+costoCelda+'</td>'+
           '<td style="font-size:11px;color:var(--muted)">'+notasCelda+'</td>'+
-          '<td style="white-space:nowrap;position:sticky;right:0;background:'+(esOpacaFila?'var(--bg)':'#fff')+';box-shadow:-2px 0 4px rgba(0,0,0,.1)">'+((s.estado==='programado'||s.estado==='noasistio'||s.estado==='permiso'||s.estado==='congelado')?botonesAsistenciaCompactoHTML(s):
+          '<td style="white-space:nowrap;position:sticky;right:0;background:'+(esOpacaFila?'var(--bg)':'#fff')+';box-shadow:-2px 0 4px rgba(0,0,0,.1)">'+((s.estado==='programado'||s.estado==='noasistio'||s.estado==='permiso'||s.estado==='congelado'||(s.estado==='cancelado'&&s.fecha>=today()))?botonesAsistenciaCompactoHTML(s):
             '<span style="font-size:11px;color:var(--muted)">-</span>')+'</td></tr>';
       }).join('')+
       '</tbody></table></div>'
@@ -10047,13 +10102,179 @@ function botonesAsistenciaCompactoHTML(s){
     return '<button class="btn btn-outline btn-sm" style="padding:4px 7px;color:var(--red)" title="Cancelar" onclick="abrirModalCancelarSesion(\''+s.id+'\')">🚫</button>'+btnRevertirC;
   }
   if(s.estado==='asistio'||s.estado==='permiso')return btnRevertirC;
+  // Cancelada de hoy en adelante: único caso con papelera para eliminarla
+  // del todo (fechas pasadas no tienen ningún botón, igual que antes).
+  if(s.estado==='cancelado'){
+    return s.fecha>=today()?'<button class="btn btn-outline btn-sm" style="padding:4px 7px;color:var(--red)" title="Eliminar sesión cancelada" onclick="eliminarSesionCancelada(\''+s.id+'\')">🗑️</button>':'';
+  }
   if(s.estado!=='programado')return '';
   return '<button class="btn btn-success btn-sm" style="padding:4px 7px" data-sid="'+s.id+'" data-est="asistio" title="Asistió" onclick="btnMarcarAs(this)">✅</button>'+
     ' <button class="btn btn-danger btn-sm" style="padding:4px 7px" data-sid="'+s.id+'" data-est="noasistio" title="No Asistió" onclick="btnMarcarAs(this)">❌</button>'+
-    ' <button class="btn btn-sm" style="padding:4px 7px;background:#fef3c7;color:#92400e;font-weight:800" title="Permiso" onclick="abrirModalPermiso(\''+s.id+'\')">🟡</button>'+
-    ' <button class="btn btn-outline btn-sm" style="padding:4px 7px" title="Reprogramar" onclick="reprogramar(\''+s.id+'\')">🔄</button>'+
-    ' <button class="btn btn-sm" style="padding:4px 7px;background:#cffafe;color:#0e7490;font-weight:800" title="Congelar (pausa médica, no cuenta como falta)" onclick="congelarSesion(\''+s.id+'\')">❄️</button>'+
-    ' <button class="btn btn-outline btn-sm" style="padding:4px 7px;color:var(--red)" title="Cancelar" onclick="abrirModalCancelarSesion(\''+s.id+'\')">🚫</button>';
+    ' <button class="btn btn-outline btn-sm" style="padding:4px 7px" title="Ver más opciones" onclick="toggleVerMas(event,\''+s.id+'\')">⋯</button>';
+}
+// Menú "Ver más" de la fila de Historial Clínico: antes Reprogramar,
+// Permiso, Congelar y Cancelar eran 4 botones siempre visibles aparte de
+// Asistió/No asistió - demasiados botones por fila. Ahora quedan dentro de
+// este menú, y "Editar fila" (cambiar psicóloga/terapia/fecha/hora sin
+// generar una reprogramación nueva) solo aparece si la sesión es de hoy en
+// adelante, igual que la papelera de canceladas.
+function _verMasMenuHTML(s){
+  var puedeEditar=s.fecha>=today();
+  var itemEditar=puedeEditar?'<button class="btn-vermas-item" onclick="cerrarVerMas();abrirEditarSesion(\''+s.id+'\')">✏️ Editar fila</button>':'';
+  return itemEditar+
+    '<button class="btn-vermas-item" onclick="cerrarVerMas();abrirModalPermiso(\''+s.id+'\')">🟡 Permiso</button>'+
+    '<button class="btn-vermas-item" onclick="cerrarVerMas();reprogramar(\''+s.id+'\')">🔄 Reprogramar</button>'+
+    '<button class="btn-vermas-item" onclick="cerrarVerMas();congelarSesion(\''+s.id+'\')">❄️ Congelar</button>'+
+    '<button class="btn-vermas-item" style="color:var(--red)" onclick="cerrarVerMas();abrirModalCancelarSesion(\''+s.id+'\')">🚫 Cancelar</button>';
+}
+function cerrarVerMas(){
+  var pop=document.getElementById('verMasPopup');
+  if(pop){pop.style.display='none';pop.innerHTML='';pop.removeAttribute('data-sid');}
+}
+function toggleVerMas(ev,sesId){
+  ev.stopPropagation();
+  var pop=document.getElementById('verMasPopup');
+  if(!pop)return;
+  if(pop.getAttribute('data-sid')===sesId){cerrarVerMas();return;}
+  var s=DB.sesiones.find(function(x){return x.id===sesId;});
+  if(!s){cerrarVerMas();return;}
+  pop.innerHTML=_verMasMenuHTML(s);
+  pop.setAttribute('data-sid',sesId);
+  var r=ev.currentTarget.getBoundingClientRect();
+  pop.style.display='flex';
+  // Se mide después de mostrarlo para saber su alto real y no salirse por
+  // abajo de la pantalla en filas cerca del final de la tabla.
+  var alto=pop.offsetHeight||160;
+  var top=(r.bottom+alto>window.innerHeight)?(r.top-alto-4):(r.bottom+4);
+  pop.style.top=Math.max(8,top)+'px';
+  var left=Math.min(r.left,window.innerWidth-200);
+  pop.style.left=Math.max(8,left)+'px';
+}
+document.addEventListener('click',function(e){
+  if(!e.target.closest('#verMasPopup'))cerrarVerMas();
+});
+// ══════════════════════════════════════════════════
+//  EDITAR FILA (psicóloga/terapia/fecha/hora de UNA sesión, sin crear una
+//  fila nueva ni un registro en reprogramaciones - solo hoy en adelante)
+// ══════════════════════════════════════════════════
+function _editPoblarPsSegunTerapia(){
+  var selTer=document.getElementById('edit-ter');
+  var selPs=document.getElementById('edit-ps');
+  if(!selTer||!selPs)return;
+  var soloNeuro=_debeSoloNeuropsicologo(selTer.value);
+  var actual=selPs.value;
+  var opciones=DB.psicologas.filter(function(p){return soloNeuro?!!p.multisede:!p.multisede;});
+  selPs.innerHTML=opciones.map(function(p){return '<option value="'+p.id+'">'+p.nombre+'</option>';}).join('');
+  if(opciones.some(function(p){return p.id===actual;}))selPs.value=actual;
+}
+function _editCalcularHoras(){
+  var selPs=document.getElementById('edit-ps');
+  var selHora=document.getElementById('edit-hora');
+  var fecha=document.getElementById('edit-fecha')?document.getElementById('edit-fecha').value:'';
+  var sesId=document.getElementById('edit-ses-id').value;
+  if(!selPs||!selHora)return;
+  var horaPrevia=selHora.value;
+  var ps=getPs(selPs.value);
+  var horas=[];
+  if(selPs.value&&fecha&&ps){
+    var d=new Date(fecha+'T12:00:00');
+    var diaNom=diaFull[d.getDay()];
+    if(diasTrabajaPs(ps).indexOf(diaNom)>-1){
+      horas=horasPsEnDia(ps,diaNom);
+      var ocupadas={};
+      DB.sesiones.forEach(function(s){
+        if(s.id!==sesId&&s.psId===ps.nombre&&s.fecha===fecha&&s.estado!=='permiso'&&s.estado!=='reprogramado'&&
+           s.estado!=='cancelado'&&s.estado!=='congelado'){
+          ocupadas[s.hora]=true;
+        }
+      });
+      horas=horas.filter(function(h){return!ocupadas[h];});
+    }
+  }
+  selHora.innerHTML=horas.length?horas.map(function(h){return '<option value="'+h+'">'+h+'</option>';}).join(''):'<option value="">Sin horarios disponibles</option>';
+  if(horaPrevia){
+    if(!horas.some(function(h){return h===horaPrevia;})){
+      var op=document.createElement('option');
+      op.value=horaPrevia;op.textContent=horaPrevia+' (actual)';
+      selHora.insertBefore(op,selHora.firstChild);
+    }
+    selHora.value=horaPrevia;
+  }
+}
+function editOnTer(){_editPoblarPsSegunTerapia();_editCalcularHoras();}
+function editOnPs(){_editCalcularHoras();}
+function editOnFecha(){_editCalcularHoras();}
+function abrirEditarSesion(sesId){
+  var s=DB.sesiones.find(function(x){return x.id===sesId;});
+  if(!s){showToast('Sesión no encontrada','error');return;}
+  if(s.estado!=='programado'){showToast('Solo se puede editar una sesión programada','error');return;}
+  if(s.fecha<today()){showToast('Solo se pueden editar sesiones de hoy en adelante','error');return;}
+  document.getElementById('edit-ses-id').value=sesId;
+  var info=document.getElementById('editar-info');
+  if(info)info.innerHTML='👤 '+(s.pacNom||'-')+'<br>Sesión actual: '+fmtF(s.fecha)+' '+s.hora+' con '+(s.psNom||'-')+' · '+(s.terNom||'-');
+  var selTer=document.getElementById('edit-ter');
+  selTer.innerHTML=DB.terapias.map(function(t){return '<option value="'+t.id+'">'+t.nombre+'</option>';}).join('');
+  var terObj=getTer(s.terId);
+  if(DB.terapias.some(function(t){return t.id===terObj.id;}))selTer.value=terObj.id;
+  _editPoblarPsSegunTerapia();
+  var psObj=getPs(s.psId);
+  var selPs=document.getElementById('edit-ps');
+  if(DB.psicologas.some(function(p){return p.id===psObj.id;}))selPs.value=psObj.id;
+  document.getElementById('edit-fecha').value=s.fecha;
+  _editCalcularHoras();
+  document.getElementById('edit-hora').value=s.hora;
+  openModal('modalEditarSesion');
+}
+async function guardarEditarSesion(){
+  var sesId=document.getElementById('edit-ses-id').value;
+  var s=DB.sesiones.find(function(x){return x.id===sesId;});
+  if(!s){showToast('Sesión no encontrada','error');return;}
+  var psId=document.getElementById('edit-ps').value;
+  var terId=document.getElementById('edit-ter').value;
+  var fecha=document.getElementById('edit-fecha').value;
+  var hora=document.getElementById('edit-hora').value;
+  if(!psId||!terId||!fecha||!hora){showToast('Completa psicóloga, terapia, fecha y hora','error');return;}
+  if(fecha<today()){showToast('La fecha no puede ser anterior a hoy','error');return;}
+  var ps=getPs(psId),ter=getTer(terId);
+  if(ps.nombre!==s.psNom||fecha!==s.fecha||hora!==s.hora){
+    try{
+      var choque=await _psOcupadaEnFechaHora(ps.nombre,fecha,hora);
+      if(choque){showToast('La Lic. '+ps.nombre+' ya tiene otra sesión ese día y hora','error');return;}
+    }catch(eChoque){console.error('[guardarEditarSesion - choque]',eChoque);}
+  }
+  // Mismo paquete, misma fecha y hora exactas que otra sesión ya existente
+  // = duplicado - no debe poder guardarse.
+  if(s.tipo==='paquete'&&s._sb&&s._sb.programa_id){
+    var dupPaquete=DB.sesiones.some(function(x){
+      return x.id!==sesId&&x._sb&&x._sb.programa_id===s._sb.programa_id&&x.fecha===fecha&&x.hora===hora&&
+        x.estado!=='cancelado'&&x.estado!=='reprogramado';
+    });
+    if(dupPaquete){showToast('Ya existe otra sesión de este paquete en esa fecha y hora','error');return;}
+  }
+  var sbId=(s._sb&&s._sb.id)||((typeof s.id==='string'&&s.id.length>20)?s.id:null);
+  if(!sbId){showToast('⚠️ Sesión sin identificador - recarga los datos','error');return;}
+  showToast('⏳ Guardando...');
+  try{
+    var patch={psicologa:ps.nombre,terapia:ter.nombre,fecha:fecha,hora:hora};
+    // Si cambia psicóloga o terapia dentro de un paquete, también se
+    // actualiza a qué fila de programa_terapias queda ligada la sesión -
+    // si no se encuentra una fila exacta, se deja como estaba y el
+    // recálculo automático (_corregirAsignacionesSiSobran) lo corrige solo
+    // en el próximo refresco.
+    if(s._sb&&s._sb.programa_id&&(ps.nombre!==s.psNom||ter.nombre!==s.terNom)){
+      try{
+        var ptRows=await sbGet('programa_terapias',{programa_id:'eq.'+s._sb.programa_id,psicologa:'eq.'+ps.nombre,terapia:'eq.'+ter.nombre,select:'id'});
+        if(ptRows&&ptRows.length)patch.programa_terapia_id=ptRows[0].id;
+      }catch(ePt){console.error('[guardarEditarSesion - programa_terapias]',ePt);}
+    }
+    var detalle='Editada sesión · '+(s.pacNom||'-')+' · antes: '+fmtF(s.fecha)+' '+s.hora+' / '+(s.psNom||'-')+' / '+(s.terNom||'-')+
+      ' → ahora: '+fmtF(fecha)+' '+hora+' / '+ps.nombre+' / '+ter.nombre;
+    await sbPatch('sesiones',patch,{id:'eq.'+sbId});
+    _registrarAuditoriaSesion('editar_sesion',s,detalle).catch(function(e){console.error('[auditoria_sesiones]',e);});
+    closeModal('modalEditarSesion');
+    showToast('✅ Sesión actualizada');
+    await cargarDesdeSB();
+  }catch(e){showToast('Error al guardar: '+e.message,'error');console.error('[guardarEditarSesion]',e);}
 }
 function badgeEstadoAsistencia(estado){
   var map={asistio:['bg','✅ Asistió'],noasistio:['br','❌ No asistió'],permiso:['bb','🟡 Permiso'],reprogramado:['bk','🔁 Reprogramado'],congelado:['bc','❄️ Congelada']};
@@ -10240,6 +10461,46 @@ async function cancelarUnaSesionDePaquete(sesRef,motivo){
     showToast('✅ Sesión del paquete cancelada');
     await cargarDesdeSB();
   }catch(e){showToast('Error al cancelar: '+e.message,'error');console.error('[cancelarUnaSesionDePaquete]',e);}
+}
+// ══════════════════════════════════════════════════
+//  AUDITORÍA (gerencia pidió dejar registro en la base de datos de
+//  cualquier eliminación o edición directa de sesión que haga recepción)
+// ══════════════════════════════════════════════════
+async function _registrarAuditoriaSesion(accion,s,detalle){
+  return sbPost('auditoria_sesiones',{
+    accion:accion,sesion_id:(s._sb&&s._sb.id)||s.id||null,paciente_nombre:s.pacNom||'',
+    sede:DB.sede||'',psicologa:s.psNom||'',terapia:s.terNom||'',fecha_sesion:s.fecha||null,
+    hora_sesion:s.hora||'',tipo_sesion:s.tipo||'',detalle:detalle||'',registrado_por:DB.usuario||''
+  });
+}
+// ══════════════════════════════════════════════════
+//  ELIMINAR SESIÓN CANCELADA (hoy en adelante, nunca fechas pasadas)
+// ══════════════════════════════════════════════════
+// Pensado para que recepción ya no tenga que pedir a soporte que borre
+// sesiones canceladas que quedaron de más (error al agendar, paciente
+// canceló antes de tomarla, etc.) - solo aplica a canceladas y solo de
+// hoy en adelante, para no tocar nunca el historial de fechas pasadas.
+async function eliminarSesionCancelada(sesId){
+  var s=DB.sesiones.find(function(x){return x.id===sesId;});
+  if(!s){showToast('Sesión no encontrada','error');return;}
+  if(s.estado!=='cancelado'){showToast('Solo se pueden eliminar sesiones canceladas','error');return;}
+  if(s.fecha<today()){showToast('Solo se pueden eliminar sesiones canceladas de hoy en adelante','error');return;}
+  var sbId=(s._sb&&s._sb.id)||((typeof s.id==='string'&&s.id.length>20)?s.id:null);
+  if(!sbId){showToast('⚠️ Sesión sin identificador - recarga los datos','error');return;}
+  var pagosLigados=[];
+  try{pagosLigados=await sbGet('pagos',{sesion_id:'eq.'+sbId,select:'id,monto'})||[];}catch(e){console.error('[eliminarSesionCancelada - pagos]',e);}
+  var totalPago=pagosLigados.reduce(function(a,p){return a+(parseFloat(p.monto)||0);},0);
+  var avisoPago=pagosLigados.length?('\n\n⚠️ Esta sesión tiene un pago vinculado (S/'+totalPago.toFixed(2)+'). El pago NO se eliminará, pero quedará sin ninguna sesión enlazada.'):'';
+  if(!confirm('¿Eliminar definitivamente esta sesión cancelada de '+(s.pacNom||'este paciente')+' del '+fmtF(s.fecha)+' '+s.hora+'?\n\nEsta acción no se puede deshacer.'+avisoPago))return;
+  showToast('⏳ Eliminando...');
+  try{
+    var detalle='Eliminada sesión cancelada · '+(s.pacNom||'-')+' · '+fmtF(s.fecha)+' '+s.hora+' · '+(s.terNom||'-')+' · '+(s.psNom||'-')+(pagosLigados.length?(' · con pago vinculado S/'+totalPago.toFixed(2)+' (quedó sin sesión)'):'');
+    await sbDelete('sesiones',{id:'eq.'+sbId});
+    _registrarAuditoriaSesion('eliminar_cancelada',s,detalle).catch(function(e){console.error('[auditoria_sesiones]',e);});
+    DB.sesiones=DB.sesiones.filter(function(x){return x.id!==sesId;});
+    showToast('✅ Sesión eliminada');
+    await cargarDesdeSB();
+  }catch(e){showToast('Error al eliminar: '+e.message,'error');console.error('[eliminarSesionCancelada]',e);}
 }
 
 
