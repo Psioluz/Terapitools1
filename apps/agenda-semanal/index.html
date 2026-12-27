@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Psicoluz — Agenda Semanal</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--acc:#e91e8c;--dark:#4a0e2e;--bg:#fdf0f7;--text:#1e293b;--muted:#64748b;--border:#e2e8f0;--card:#fff;
+--libre:#ffffff;--ocupado:#dbeafe;--ocupado-bd:#3b82f6;--porvencer:#fef3c7;--porvencer-bd:#d97706;--conflicto:#fee2e2;--conflicto-bd:#dc2626;--fuera:#e2e8f0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text)}
+header{background:linear-gradient(135deg,var(--dark),var(--acc));color:#fff;padding:16px 20px;position:sticky;top:0;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+header h1{font-size:16px;font-weight:900}
+header p{font-size:11px;opacity:.85;margin-top:2px}
+.filtros{max-width:1300px;margin:16px auto 0;padding:0 16px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+.campo label{font-size:11px;font-weight:800;color:var(--muted);display:block;margin-bottom:4px}
+.campo select{padding:11px 14px;border:1.5px solid var(--border);border-radius:10px;font-size:14px;background:#fff;min-width:220px;color:var(--text)}
+.nav{display:flex;align-items:center;gap:8px}
+.nav button{padding:10px 14px;border:1.5px solid var(--border);border-radius:10px;background:#fff;font-size:14px;cursor:pointer;color:var(--dark);font-weight:700}
+.nav button:hover{background:#fdf2f8}
+.nav .semana-label{font-size:13px;font-weight:800;color:var(--dark);min-width:190px;text-align:center}
+.toggle-disp{margin-left:auto}
+.toggle-disp button{padding:11px 16px;border-radius:10px;border:1.5px solid var(--acc);background:#fff;color:var(--acc);font-weight:800;font-size:13px;cursor:pointer}
+.toggle-disp button.on{background:var(--acc);color:#fff}
+main{max-width:1300px;margin:0 auto;padding:16px}
+.leyenda{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--muted);margin-bottom:10px;align-items:center}
+.leyenda .sw{width:13px;height:13px;border-radius:3px;display:inline-block;margin-right:5px;vertical-align:middle;border:1.5px solid}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.gridwrap{overflow:auto;max-height:75vh}
+table.grid{border-collapse:collapse;width:100%;font-size:11.5px}
+table.grid th{position:sticky;top:0;background:#fdf2f8;z-index:5;padding:8px 4px;font-size:10.5px;font-weight:800;color:var(--dark);border-bottom:2px solid var(--border);text-align:center}
+table.grid th.hora-col{position:sticky;left:0;top:0;z-index:6;background:#fdf2f8}
+table.grid td{border:1px solid var(--border);padding:3px;vertical-align:top;min-width:150px;height:46px}
+table.grid td.hora-col{position:sticky;left:0;background:#fff;z-index:4;font-weight:700;color:var(--muted);text-align:center;min-width:56px;white-space:nowrap}
+td.fuera{background:repeating-linear-gradient(135deg,var(--fuera),var(--fuera) 6px,#eef1f5 6px,#eef1f5 12px)}
+td.libre{background:var(--libre)}
+td.libre.resaltado{background:#ecfdf5;box-shadow:inset 0 0 0 2px #10b981}
+.slot{border-radius:7px;padding:4px 6px;font-size:10.5px;line-height:1.3;height:100%;display:flex;flex-direction:column;gap:1px;cursor:default}
+.slot.ocupado{background:var(--ocupado);border-left:4px solid var(--ocupado-bd)}
+.slot.porvencer{background:var(--porvencer);border-left:4px solid var(--porvencer-bd)}
+.slot.conflicto{background:var(--conflicto);border-left:4px solid var(--conflicto-bd)}
+.slot b{font-size:11px}
+.tag{font-size:9px;font-weight:800;border-radius:4px;padding:1px 5px;display:inline-block;width:fit-content}
+.tag.amb{background:#d97706;color:#fff}
+.tag.rojo{background:#dc2626;color:#fff}
+.empty{padding:30px;text-align:center;color:var(--muted);font-size:13px}
+.hint{font-size:11px;color:var(--muted);padding:10px 16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📆 Psicoluz — Agenda Semanal</h1>
+  <p>Solo lectura — vista de ocupación por sede y psicóloga, semana por semana.</p>
+</header>
+
+<div class="filtros">
+  <div class="campo">
+    <label>Sede</label>
+    <select id="selSede" onchange="onSedeChange()">
+      <option value="">Elige una sede…</option>
+    </select>
+  </div>
+  <div class="campo">
+    <label>Psicóloga</label>
+    <select id="selPsicologa" onchange="cargarSemana()">
+      <option value="">Elige una sede primero</option>
+    </select>
+  </div>
+  <div class="nav">
+    <button onclick="moverSemana(-1)">‹ Semana anterior</button>
+    <div class="semana-label" id="semanaLabel">—</div>
+    <button onclick="irHoy()">Hoy</button>
+    <button onclick="moverSemana(1)">Semana siguiente ›</button>
+  </div>
+  <div class="toggle-disp">
+    <button id="btnDisp" onclick="toggleDisponibles()">👁️ Ver solo horarios disponibles</button>
+  </div>
+</div>
+
+<main>
+  <div class="leyenda">
+    <span><span class="sw" style="background:var(--libre);border-color:var(--border)"></span>Libre</span>
+    <span><span class="sw" style="background:var(--ocupado);border-color:var(--ocupado-bd)"></span>Ocupado</span>
+    <span><span class="sw" style="background:var(--porvencer);border-color:var(--porvencer-bd)"></span>Por vencer · puede renovar</span>
+    <span><span class="sw" style="background:var(--conflicto);border-color:var(--conflicto-bd)"></span>⚠️ Conflicto: ya se ofreció a otro paciente</span>
+    <span><span class="sw" style="background:var(--fuera);border-color:var(--border)"></span>Fuera de horario</span>
+  </div>
+  <div class="card">
+    <div class="gridwrap" id="gridWrap"><div class="empty">Elige sede y psicóloga para ver su agenda.</div></div>
+  </div>
+</main>
+
+<script>
+const SBU='https://uorxwmgaekeeuxeiikkw.supabase.co';
+const SBK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVvcnh3bWdhZWtlZXV4ZWlpa2t3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0NzIzOTEsImV4cCI6MjA5OTA0ODM5MX0.BNDw72NubPNHdGqYMLG8cDcOtKecNvBHZcsueCWOwlE';
+const SBH={apikey:SBK,'Authorization':'Bearer '+SBK,'Content-Type':'application/json'};
+
+async function sbGet(t,p){
+  p=p||{};let u=SBU+'/rest/v1/'+t;
+  const qs=Object.entries(p).map(function(e){return e[0]+'='+encodeURIComponent(e[1]);}).join('&');
+  if(qs)u+='?'+qs;
+  const r=await fetch(u,{headers:SBH});
+  const txt=await r.text();let data=null;try{data=JSON.parse(txt);}catch(e){}
+  if(!r.ok)throw new Error((data&&(data.message||data.hint))||txt.slice(0,200));
+  return data||[];
+}
+
+// ── Utilidades de fecha/día (mismo criterio que apps/recepcion) ──
+const diaFull=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const _DIAS_NORM=diaFull.map(function(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');});
+function _normDiaTxt(s){return (s||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+function parseDiasTexto(raw,porDefecto){
+  raw=(raw||'').trim();
+  if(!raw)return porDefecto||diaFull.slice(1,7);
+  if(raw.indexOf(',')===-1&&raw.indexOf('-')!==-1&&_normDiaTxt(raw)!=='-'){
+    const norm=_normDiaTxt(raw).replace(/\ba\b/g,'-');
+    const partes=raw.replace(/\s+a\s+/i,'-').split('-').map(function(s){return s.trim();});
+    if(partes.length===2){
+      const i1=_DIAS_NORM.indexOf(_normDiaTxt(partes[0]));
+      const i2=_DIAS_NORM.indexOf(_normDiaTxt(partes[1]));
+      if(i1!==-1&&i2!==-1){
+        const dias=[];let i=i1;
+        while(true){dias.push(diaFull[i]);if(i===i2)break;i=(i+1)%7;}
+        return dias;
+      }
+    }
+  }
+  const lista=raw.split(',').map(function(s){return s.trim();}).filter(Boolean);
+  const dias2=lista.map(function(d){const idx=_DIAS_NORM.indexOf(_normDiaTxt(d));return idx!==-1?diaFull[idx]:null;}).filter(Boolean);
+  return dias2.length?dias2:(porDefecto||diaFull.slice(1,7));
+}
+function diasTrabajaPs(ps){return parseDiasTexto(ps.dias_trabajo,diaFull.slice(1,7));}
+function _slotsDesde(ini,fin){
+  const slots=[];
+  let[hh,mm]=ini.split(':').map(Number);
+  const[fh,fm]=fin.split(':').map(Number);
+  while(hh*60+mm<fh*60+fm){
+    slots.push(String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0'));
+    mm+=45;if(mm>=60){hh+=Math.floor(mm/60);mm%=60;}
+  }
+  return slots;
+}
+function horasPsEnDia(ps,diaNombre){
+  if(!ps||!diaNombre)return[];
+  const diasHorEsp=parseDiasTexto(ps.dia_horario_especial,[]);
+  if(diasHorEsp.indexOf(diaNombre)>-1&&ps.hora_inicio_especial&&ps.hora_fin_especial){
+    return _slotsDesde(ps.hora_inicio_especial.substring(0,5),ps.hora_fin_especial.substring(0,5));
+  }
+  const diasEsp=parseDiasTexto(ps.dia_completo,[]);
+  const esEsp=diasEsp.indexOf(diaNombre)>-1;
+  const ini=esEsp?'08:00':(ps.hora_inicio||'13:15').substring(0,5);
+  const fin=(ps.hora_fin||'20:00').substring(0,5);
+  return _slotsDesde(ini,fin);
+}
+function fmtFecha(d){
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function parseFecha(s){const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d,12,0,0);}
+function addDias(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
+function lunesDeSemana(d){
+  const dow=d.getDay(); // 0=domingo
+  const delta=dow===0?-6:(1-dow);
+  return addDias(d,delta);
+}
+const MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function fmtCorta(d){return d.getDate()+' '+MESES[d.getMonth()];}
+
+// ── Estado ──
+let weekStart=lunesDeSemana(new Date());
+let soloDisponibles=false;
+let psicologasCache=[];
+
+const ESTADOS_NO_OCUPAN=['cancelado','permiso','reprogramado','congelado'];
+const ESTADOS_PAQUETE_REAL=['asistio','noasistio','programado']; // cuentan como sesión real del paquete
+const VENTANA_RENOVACION_DIAS=14;
+
+async function cargarSedes(){
+  const sel=document.getElementById('selSede');
+  try{
+    const data=await sbGet('sedes',{select:'nombre',activa:'eq.true',order:'nombre.asc'});
+    data.forEach(function(s){
+      const opt=document.createElement('option');
+      opt.value=s.nombre;opt.textContent=s.nombre;
+      sel.appendChild(opt);
+    });
+  }catch(e){console.warn('[sedes]',e.message);}
+}
+
+async function onSedeChange(){
+  const sede=document.getElementById('selSede').value;
+  const selPs=document.getElementById('selPsicologa');
+  selPs.innerHTML='<option value="">Cargando…</option>';
+  document.getElementById('gridWrap').innerHTML='<div class="empty">Elige una psicóloga para ver su agenda.</div>';
+  if(!sede){selPs.innerHTML='<option value="">Elige una sede primero</option>';return;}
+  try{
+    const data=await sbGet('psicologas',{select:'*',sede:'eq.'+sede,estado:'not.in.(inactiva,cesada,prueba)',order:'nombre.asc'});
+    psicologasCache=data;
+    selPs.innerHTML='<option value="">Elige una psicóloga…</option>'+
+      data.map(function(p){return '<option value="'+p.nombre+'">'+p.nombre.replace('Lic. ','')+'</option>';}).join('');
+  }catch(e){
+    selPs.innerHTML='<option value="">Error cargando</option>';
+    console.warn('[psicologas]',e.message);
+  }
+}
+
+function toggleDisponibles(){
+  soloDisponibles=!soloDisponibles;
+  document.getElementById('btnDisp').classList.toggle('on',soloDisponibles);
+  cargarSemana();
+}
+function moverSemana(n){weekStart=addDias(weekStart,n*7);cargarSemana();}
+function irHoy(){weekStart=lunesDeSemana(new Date());cargarSemana();}
+
+async function cargarSemana(){
+  const psNombre=document.getElementById('selPsicologa').value;
+  const wrap=document.getElementById('gridWrap');
+  const diasSemana=[0,1,2,3,4,5,6].map(function(i){return addDias(weekStart,i);});
+  document.getElementById('semanaLabel').textContent=fmtCorta(diasSemana[0])+' – '+fmtCorta(diasSemana[6]);
+  if(!psNombre){wrap.innerHTML='<div class="empty">Elige una psicóloga para ver su agenda.</div>';return;}
+  const ps=psicologasCache.find(function(p){return p.nombre===psNombre;});
+  if(!ps){wrap.innerHTML='<div class="empty">No se encontró a esta psicóloga.</div>';return;}
+
+  wrap.innerHTML='<div class="hint">⏳ Cargando agenda…</div>';
+  try{
+    const fIni=fmtFecha(diasSemana[0]), fFin=fmtFecha(diasSemana[6]);
+    // Sesiones reales de la semana visible (todas las sedes, por si es multisede)
+    const sesSemana=await sbGetRango('sesiones','psicologa=eq.'+encodeURIComponent(psNombre)+
+      '&fecha=gte.'+fIni+'&fecha=lte.'+fFin+'&order=fecha.asc,hora.asc');
+    const hoyStr=fmtFecha(new Date());
+    const haceNDias=fmtFecha(addDias(new Date(),-VENTANA_RENOVACION_DIAS));
+    renderGrid(ps,diasSemana,sesSemana,await calcularPorVencer(ps,diasSemana,hoyStr,haceNDias));
+  }catch(e){
+    wrap.innerHTML='<div class="empty" style="color:#dc2626">Error: '+e.message+'</div>';
+    console.error(e);
+  }
+}
+// Para consultas con más de un filtro sobre la misma columna (ej. fecha
+// gte+lte a la vez), que un objeto plano de JS no puede expresar con la
+// misma clave repetida -- se arma la query string a mano.
+async function sbGetRango(tabla,queryString){
+  const r=await fetch(SBU+'/rest/v1/'+tabla+'?select=*&'+queryString,{headers:SBH});
+  const data=await r.json();
+  if(!r.ok)throw new Error((data&&(data.message||data.hint))||'Error de red');
+  return Array.isArray(data)?data:[];
+}
+
+// Busca, por psicóloga, los paquetes cuya ÚLTIMA sesión real cayó dentro de
+// los últimos VENTANA_RENOVACION_DIAS días y que no tienen una sesión nueva
+// ya agendada para continuar (osea el paquete se acabó o está pausado) ->
+// esos horarios se proyectan como "reservados, puede renovar" durante esa
+// ventana, en vez de mostrarse libres de inmediato.
+async function calcularPorVencer(ps,diasSemana,hoyStr,haceNDias){
+  const finVentanaConsulta=fmtFecha(addDias(diasSemana[6],0));
+  let filas=[];
+  try{
+    const u=SBU+'/rest/v1/sesiones?select=id,fecha,hora,estado,programa_id,paciente_nombre,terapia,nro_en_paquete,total_paquete'+
+      '&psicologa=eq.'+encodeURIComponent(ps.nombre)+
+      '&programa_id=not.is.null'+
+      '&fecha=gte.'+haceNDias+
+      '&order=programa_id.asc,fecha.asc';
+    const r=await fetch(u,{headers:SBH});
+    filas=await r.json();
+    if(!Array.isArray(filas))filas=[];
+  }catch(e){console.warn('[paquetes]',e.message);return[];}
+
+  // Última sesión REAL (no cancelada/permiso/etc.) por programa_id
+  const porPrograma={};
+  filas.forEach(function(s){
+    if(ESTADOS_PAQUETE_REAL.indexOf(s.estado)===-1)return;
+    if(!porPrograma[s.programa_id]||s.fecha>porPrograma[s.programa_id].fecha){
+      porPrograma[s.programa_id]=s;
+    }
+  });
+  const candidatos=Object.values(porPrograma).filter(function(ult){
+    // Sesión usada como "última" debe ser estrictamente anterior a hoy (ya pasó)
+    // y dentro de la ventana de renovación.
+    return ult.fecha<hoyStr && ult.fecha>=haceNDias;
+  });
+  if(!candidatos.length)return[];
+
+  // Confirmar en programas_paciente que de verdad no hay más sesiones por
+  // venir (está 'completado' o ya no tiene sesiones futuras programadas).
+  const programaIds=candidatos.map(function(c){return c.programa_id;});
+  let programas=[];
+  try{
+    programas=await sbGet('programas_paciente',{select:'id,estado,nro_sesiones_total',id:'in.('+programaIds.join(',')+')'});
+  }catch(e){console.warn('[programas_paciente]',e.message);}
+  const estadoPrograma={};
+  programas.forEach(function(p){estadoPrograma[p.id]=p;});
+
+  const reservas=[]; // {fecha,hora,paciente,terapia}
+  candidatos.forEach(function(ult){
+    const prog=estadoPrograma[ult.programa_id];
+    // Si el programa sigue 'activo' Y aún le faltan sesiones por número
+    // (nro_en_paquete<total_paquete), es muy probable que sencillamente no
+    // le ha tocado su siguiente sesión todavía (agenda futura ya existe en
+    // otra fila) -> no es un caso de "por vencer", se ignora.
+    if(prog&&prog.estado==='activo'&&ult.total_paquete&&ult.nro_en_paquete<ult.total_paquete)return;
+    const fechaUlt=parseFecha(ult.fecha);
+    const diaNom=diaFull[fechaUlt.getDay()];
+    // Proyectar la(s) próxima(s) ocurrencia(s) semanales dentro de la ventana
+    for(let semanas=1;semanas*7<=VENTANA_RENOVACION_DIAS;semanas++){
+      const fProy=addDias(fechaUlt,semanas*7);
+      const fProyStr=fmtFecha(fProy);
+      if(fProyStr<hoyStr)continue; // ya pasó, no tiene sentido mostrarla
+      if(fmtFecha(fProy)>fmtFecha(addDias(fechaUlt,VENTANA_RENOVACION_DIAS)))break;
+      // Solo nos interesa si cae dentro de la semana que se está viendo
+      if(fProy>=diasSemana[0]&&fProy<=diasSemana[6]){
+        reservas.push({fecha:fProyStr,hora:ult.hora,paciente:ult.paciente_nombre,terapia:ult.terapia});
+      }
+    }
+  });
+  return reservas;
+}
+
+function renderGrid(ps,diasSemana,sesSemana,reservasPorVencer){
+  const wrap=document.getElementById('gridWrap');
+  const todosLosSlots=_slotsDesde('08:00','20:45');
+
+  // Mapa fecha+hora -> sesión real ocupante
+  const ocupPorSlot={};
+  sesSemana.forEach(function(s){
+    if(ESTADOS_NO_OCUPAN.indexOf(s.estado)>-1)return;
+    ocupPorSlot[s.fecha+'|'+s.hora.substring(0,5)]=s;
+  });
+  const reservaPorSlot={};
+  reservasPorVencer.forEach(function(r){
+    reservaPorSlot[r.fecha+'|'+r.hora.substring(0,5)]=r;
+  });
+
+  let html='<table class="grid"><thead><tr><th class="hora-col">Hora</th>'+
+    diasSemana.map(function(d){return '<th>'+diaFull[d.getDay()]+'<br>'+fmtCorta(d)+'</th>';}).join('')+
+    '</tr></thead><tbody>';
+
+  todosLosSlots.forEach(function(hora){
+    html+='<tr><td class="hora-col">'+hora+'</td>';
+    diasSemana.forEach(function(d){
+      const diaNom=diaFull[d.getDay()];
+      const fecha=fmtFecha(d);
+      const dentroHorario=diasTrabajaPs(ps).indexOf(diaNom)>-1 && horasPsEnDia(ps,diaNom).indexOf(hora)>-1;
+      if(!dentroHorario){html+='<td class="fuera"></td>';return;}
+      const key=fecha+'|'+hora;
+      const ocup=ocupPorSlot[key];
+      const reserva=reservaPorSlot[key];
+      if(ocup&&reserva){
+        html+='<td><div class="slot conflicto"><span class="tag rojo">⚠️ CONFLICTO</span><b>'+esc(ocup.paciente_nombre)+'</b><span>'+esc(ocup.terapia||'')+'</span><span style="font-size:9px">Pendiente de renovar: '+esc(reserva.paciente)+'</span></div></td>';
+      }else if(ocup){
+        if(soloDisponibles){html+='<td class="libre"></td>';return;}
+        html+='<td><div class="slot ocupado"><b>'+esc(ocup.paciente_nombre)+'</b><span>'+esc(ocup.terapia||'')+'</span></div></td>';
+      }else if(reserva){
+        if(soloDisponibles){html+='<td class="libre"></td>';return;}
+        html+='<td><div class="slot porvencer"><span class="tag amb">Por vencer · puede renovar</span><b>'+esc(reserva.paciente)+'</b><span>'+esc(reserva.terapia||'')+'</span></div></td>';
+      }else{
+        html+='<td class="libre'+(soloDisponibles?' resaltado':'')+'"></td>';
+      }
+    });
+    html+='</tr>';
+  });
+  html+='</tbody></table>';
+  wrap.innerHTML=html;
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c];});}
+
+cargarSedes();
+</script>
+</body>
+</html>
