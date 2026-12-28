@@ -797,6 +797,7 @@ try{
         </select>
         <button class="btn btn-outline btn-sm" onclick="onCambioHistPac()" title="Volver a traer el historial completo de este paciente">🔄 Actualizar</button>
         <button class="btn btn-outline btn-sm" id="histExportPDFBtn" style="display:none" onclick="exportarHistorialSesionesPDF()">📄 Exportar PDF</button>
+        <button class="btn btn-sm" id="histInactivarBtn" style="display:none;background:#fee2e2;color:#991b1b;font-weight:800" onclick="inactivarPacienteDesdeHistorial()">🚫 Inactivar paciente</button>
       </div>
     </div>
     <div id="histContenido" style="padding:14px">
@@ -6429,6 +6430,20 @@ async function reactivarPaciente(pacId){
     await cargarDesdeSB(true);
   }catch(e){showToast('Error: '+e.message,'error');}
 }
+async function inactivarPacienteDesdeHistorial(){
+  const pacId=document.getElementById('histPac')?.value||'';
+  if(!pacId)return;
+  const pac=getPac(pacId);
+  if(!pac||!pac._sb){showToast('Paciente no encontrado','error');return;}
+  if(!confirm('¿Inactivar a '+pac.nombre+'? Dejará de aparecer en las listas de pacientes activos, igual que al inactivarlo desde Pacientes. Se puede reactivar luego desde Pacientes → "Ver pacientes inactivos".'))return;
+  try{
+    await sbPatch('pacientes',{estado:'inactivo'},{id:'eq.'+pac._sb.id});
+    showToast('✅ '+pac.nombre+' inactivado');
+    document.getElementById('histPac').value='';
+    await cargarDesdeSB(true);
+    renderHistorial();
+  }catch(e){showToast('Error: '+e.message,'error');}
+}
 
 let _pacEditId=null;
 function abrirNuevoPaciente(){
@@ -9038,14 +9053,17 @@ async function renderHistorial(){
   const cardArch=document.getElementById('histArchivosCard');
   const cardFichas=document.getElementById('histFichasCard');
   const btnExportHist=document.getElementById('histExportPDFBtn');
+  const btnInactivarHist=document.getElementById('histInactivarBtn');
   if(!pacId){
     if(el)el.innerHTML='<div style="color:var(--muted);text-align:center;padding:20px">Selecciona un paciente</div>';
     if(cardArch)cardArch.style.display='none';
     if(cardFichas)cardFichas.style.display='none';
     if(btnExportHist)btnExportHist.style.display='none';
+    if(btnInactivarHist)btnInactivarHist.style.display='none';
     return;
   }
-  
+  if(btnInactivarHist)btnInactivarHist.style.display='inline-flex';
+
   
   if(cardArch)cardArch.style.display='block';
   const pac2=getPac(pacId);const ps2=getPs(pac2.psId);const ter2=getTer(pac2.terId);
