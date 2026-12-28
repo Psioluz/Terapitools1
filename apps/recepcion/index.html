@@ -5616,9 +5616,13 @@ async function guardarPaqueteFlujo(){
       saldo=Math.max(0,costoTotal-adelantoAcum);
       await sbPatch('programas_paciente',{adelanto_acumulado:adelantoAcum,saldo:saldo},{id:'eq.'+progRow.id});
     } else if(esExclusivo){
-      costoTotal=parseFloat(document.getElementById('ag-costo').value)||0;
+      const costoRawStr=document.getElementById('ag-costo').value;
+      costoTotal=parseFloat(costoRawStr);
       totalSesiones=Math.max(1,parseInt(document.getElementById('ag-exclusivoSesiones')?.value)||1);
-      if(costoTotal<=0){showToast('Indica el costo del '+(esInformeExclusivo?'informe psicológico':'paquete')+' exclusivo','error');return;}
+      // Se permite costo 0 (cortesía/beca), pero el campo debe llenarse a
+      // propósito - si queda vacío o es negativo, se sigue bloqueando para
+      // evitar un paquete gratis por error de digitación.
+      if(costoRawStr===''||isNaN(costoTotal)||costoTotal<0){showToast('Indica el costo del '+(esInformeExclusivo?'informe psicológico':'paquete')+' exclusivo (puede ser 0)','error');return;}
       adelantoAcum=adelanto;saldo=Math.max(0,costoTotal-adelanto);
       const nombrePaqExcl=esInformeExclusivo?
         ('Informe Psicológico - Precio exclusivo ('+totalSesiones+' ses.)'):
