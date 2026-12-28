@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Agenda Semanal">
@@ -16,6 +17,7 @@
 :root{--acc:#e91e8c;--dark:#4a0e2e;--bg:#fdf0f7;--text:#1e293b;--muted:#64748b;--border:#e2e8f0;--card:#fff;
 --libre:#ffffff;--ocupado:#dbeafe;--ocupado-bd:#3b82f6;--porvencer:#fef3c7;--porvencer-bd:#d97706;--conflicto:#fee2e2;--conflicto-bd:#dc2626;--fuera:#e2e8f0}
 html,body{height:100%}
+body{height:100dvh}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);
   display:flex;flex-direction:column;overflow:hidden}
 header{background:linear-gradient(135deg,var(--dark),var(--acc));color:#fff;padding:16px 20px;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.15);display:flex;align-items:center;gap:10px;flex-shrink:0}
@@ -37,12 +39,19 @@ main{width:100%;margin:0;padding:0 20px 16px;flex:1;min-height:0;display:flex;fl
 .leyenda .sw{width:13px;height:13px;border-radius:3px;display:inline-block;margin-right:5px;vertical-align:middle;border:1.5px solid}
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;flex:1;min-height:0;display:flex;flex-direction:column}
 .gridwrap{overflow:auto;flex:1}
-table.grid{border-collapse:collapse;width:100%;font-size:11.5px}
+table.grid{border-collapse:collapse;width:100%;font-size:11.5px;table-layout:fixed}
 table.grid th{position:sticky;top:0;background:#fdf2f8;z-index:5;padding:8px 4px;font-size:10.5px;font-weight:800;color:var(--dark);border-bottom:2px solid var(--border);text-align:center}
 table.grid th.hora-col{position:sticky;left:0;top:0;z-index:6;background:#fdf2f8}
-table.grid td{border:1px solid var(--border);padding:3px;vertical-align:top;min-width:150px;height:46px}
-table.grid td.hora-col{position:sticky;left:0;background:#fff;z-index:4;font-weight:700;color:var(--muted);text-align:center;min-width:56px;white-space:nowrap}
+table.grid td{border:1px solid var(--border);padding:3px;vertical-align:top;height:46px;overflow-wrap:anywhere}
+table.grid td.hora-col{position:sticky;left:0;background:#fff;z-index:4;font-weight:700;color:var(--muted);text-align:center;white-space:nowrap}
+table.grid th.hora-col{width:64px}
 td.fuera{background:repeating-linear-gradient(135deg,var(--fuera),var(--fuera) 6px,#eef1f5 6px,#eef1f5 12px)}
+td.pasado{background:#f1f5f9}
+td.feriado{background:#fff7ed}
+th .fer{display:block;font-size:9px;font-weight:800;color:#c2410c}
+.libre-nom{display:flex;align-items:center;gap:4px;font-size:11px;line-height:1.45;font-weight:700;text-align:left}
+body:not(.es-movil) .libre-nom{font-size:12.5px;padding:0 4px}
+.libre-nom i{width:8px;height:8px;border-radius:2px;flex-shrink:0}
 td.libre{background:var(--libre)}
 td.libre.resaltado{background:#ecfdf5;box-shadow:inset 0 0 0 2px #10b981}
 .celda-multi{display:flex;flex-direction:column;gap:3px}
@@ -81,11 +90,11 @@ body.es-horizontal header{display:none}
 body.es-horizontal .filtros,body.es-horizontal .leyendas-wrap{display:none}
 body.es-horizontal main{padding:0}
 body.es-horizontal .card{border-radius:0;border:none}
-body.es-horizontal .fab-panel{display:flex;position:fixed;top:8px;right:8px;z-index:70;width:38px;height:38px;
+body.es-horizontal .fab-panel{display:flex;position:fixed;top:2px;left:calc(env(safe-area-inset-left) + 9px);z-index:70;width:34px;height:34px;
   border-radius:50%;background:var(--acc);color:#fff;border:none;font-size:17px;align-items:center;justify-content:center;
   box-shadow:0 2px 10px rgba(0,0,0,.35);cursor:pointer;padding:0}
 body.es-horizontal.panel-abierto .filtros{display:flex;position:fixed;top:0;left:0;right:0;z-index:60;
-  background:linear-gradient(135deg,var(--dark),var(--acc));padding:8px 50px 8px 10px;gap:6px;align-items:center;
+  background:linear-gradient(135deg,var(--dark),var(--acc));padding:8px calc(env(safe-area-inset-right) + 10px) 8px calc(env(safe-area-inset-left) + 52px);gap:6px;align-items:center;
   box-shadow:0 4px 15px rgba(0,0,0,.35)}
 body.es-horizontal.panel-abierto .logo-horizontal{display:block;width:30px;height:30px;border-radius:8px;flex-shrink:0;align-self:center}
 body.es-horizontal .campo{flex:1 1 120px;min-width:0}
@@ -99,6 +108,12 @@ body.es-horizontal .toggle-disp button{width:100%;background:#fff;padding:6px;fo
 body.es-horizontal.panel-abierto .leyendas-wrap{display:block;position:fixed;left:0;right:0;bottom:0;z-index:60;
   background:var(--bg);padding:6px 10px;box-shadow:0 -4px 15px rgba(0,0,0,.25);max-height:45vh;overflow:auto}
 body.es-horizontal .leyenda{font-size:9px;gap:6px;margin:4px 0 0}
+/* Todos los días caben a lo ancho, sin desplazar hacia el costado */
+body.es-horizontal table.grid td{height:36px}
+body.es-horizontal table.grid th{height:38px;padding:4px 2px}
+body.es-horizontal table.grid th.hora-col,body.es-horizontal table.grid td.hora-col{min-width:0;width:calc(52px + env(safe-area-inset-left));padding-left:env(safe-area-inset-left)}
+body.es-horizontal table.grid th.hora-col{color:transparent}
+body.es-horizontal .gridwrap{padding-right:env(safe-area-inset-right)}
 </style>
 </head>
 <body>
@@ -227,7 +242,7 @@ function parseFecha(s){const[y,m,d]=s.split('-').map(Number);return new Date(y,m
 function addDias(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
 function lunesDeSemana(d){
   const dow=d.getDay(); // 0=domingo
-  const delta=dow===0?-6:(1-dow);
+  const delta=dow===0?1:(1-dow); // en domingo se abre la semana que empieza mañana
   return addDias(d,delta);
 }
 const MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -253,6 +268,43 @@ function mostrarLeyendaPsicologas(mostrar){
     return '<span><span class="sw" style="background:'+c+';border-color:'+c+'"></span>'+esc(p.nombre.replace('Lic. ',''))+'</span>';
   }).join('');
   cont.style.display='flex';
+}
+
+// Personal externo (especialidad con la palabra "externo", ej. Dr. Daniel):
+// solo atiende servicios especiales, así que nunca se ofrece como disponible.
+// Sus citas sí se siguen viendo en la agenda normal.
+function esExterno(ps){return /\bextern[oa]\b/i.test(ps.especialidad||'');}
+
+// Nombre corto y único: "Cindy", o "Cindy D." si hay dos con el mismo nombre.
+function nombreCortoPs(ps){
+  const limpio=function(n){return String(n||'').replace(/^\s*(Lic|Dra|Dr|Psic|Ps|Mg)\.?\s+/i,'').trim().split(/\s+/);};
+  const p=limpio(ps.nombre);
+  const repetido=psicologasCache.some(function(o){return o.nombre!==ps.nombre&&limpio(o.nombre)[0]===p[0];});
+  return p[0]+(repetido&&p[1]?' '+(p[p.length-2]||p[1]):'');
+}
+
+// ── Feriados no laborables (tabla feriados, la misma que usa Recepción) ──
+let feriadosSemana={};
+async function cargarFeriados(diasSemana){
+  const sede=document.getElementById('selSede').value;
+  const mapa={};
+  const filas=await sbGetRango('feriados','estado=eq.activo&tipo_gestion=eq.no_laborable&fecha=gte.'+
+    fmtFecha(diasSemana[0])+'&fecha=lte.'+fmtFecha(diasSemana[6]));
+  filas.forEach(function(f){
+    if(!f.sede||f.sede==='Todas'||f.sede===sede)mapa[String(f.fecha).substring(0,10)]=f.descripcion||'Feriado';
+  });
+  return mapa;
+}
+function yaPaso(fecha,hora){
+  const n=new Date();const hoy=fmtFecha(n);
+  if(fecha!==hoy)return fecha<hoy;
+  return hora<=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+}
+// La clínica no atiende domingos: la agenda va siempre de lunes a sábado.
+function diasVisibles(diasSemana){return diasSemana.filter(function(d){return d.getDay()!==0;});}
+function thDia(d){
+  const fer=feriadosSemana[fmtFecha(d)];
+  return '<th>'+diaFull[d.getDay()]+'<br>'+fmtCorta(d)+(fer?'<span class="fer">Feriado: '+esc(fer)+'</span>':'')+'</th>';
 }
 
 // ── Estado ──
@@ -302,13 +354,15 @@ function toggleDisponibles(){
 function moverSemana(n){weekStart=addDias(weekStart,n*7);cargarSemana();}
 function irHoy(){weekStart=lunesDeSemana(new Date());cargarSemana();}
 
+let pedidoActual=0;
 async function cargarSemana(){
+  const pedido=++pedidoActual;
   const psNombre=document.getElementById('selPsicologa').value;
   const wrap=document.getElementById('gridWrap');
   const diasSemana=[0,1,2,3,4,5,6].map(function(i){return addDias(weekStart,i);});
-  document.getElementById('semanaLabel').textContent=fmtCorta(diasSemana[0])+' al '+fmtCorta(diasSemana[6]);
+  document.getElementById('semanaLabel').textContent=fmtCorta(diasSemana[0])+' al '+fmtCorta(diasSemana[5]);
   if(!psNombre){wrap.innerHTML='<div class="empty">Elige una psicóloga para ver su agenda.</div>';mostrarLeyendaPsicologas(false);return;}
-  if(psNombre==='__TODAS__'){await cargarSemanaSede(diasSemana);return;}
+  if(psNombre==='__TODAS__'){await cargarSemanaSede(diasSemana,pedido);return;}
   mostrarLeyendaPsicologas(false);
   const ps=psicologasCache.find(function(p){return p.nombre===psNombre;});
   if(!ps){wrap.innerHTML='<div class="empty">No se encontró a esta psicóloga.</div>';return;}
@@ -321,7 +375,11 @@ async function cargarSemana(){
       '&fecha=gte.'+fIni+'&fecha=lte.'+fFin+'&order=fecha.asc,hora.asc');
     const hoyStr=fmtFecha(new Date());
     const haceNDias=fmtFecha(addDias(new Date(),-VENTANA_RENOVACION_DIAS));
-    renderGrid(ps,diasSemana,sesSemana,await calcularPorVencer(ps,diasSemana,hoyStr,haceNDias));
+    const feriados=await cargarFeriados(diasSemana);
+    const reservas=await calcularPorVencer(ps,diasSemana,hoyStr,haceNDias);
+    if(pedido!==pedidoActual)return;
+    feriadosSemana=feriados;
+    renderGrid(ps,diasVisibles(diasSemana),sesSemana,reservas);
   }catch(e){
     wrap.innerHTML='<div class="empty" style="color:#dc2626">Error: '+e.message+'</div>';
     console.error(e);
@@ -409,14 +467,16 @@ async function calcularPorVencer(ps,diasSemana,hoyStr,haceNDias){
 // Vista "toda la sede": igual que la de una sola psicóloga, pero junta a
 // todas las psicólogas activas de la sede en la misma grilla, cada una con
 // su propio color (colorPsicologa), para comparar ocupación de un vistazo.
-async function cargarSemanaSede(diasSemana){
+async function cargarSemanaSede(diasSemana,pedido){
   const wrap=document.getElementById('gridWrap');
-  const sede=document.getElementById('selSede').value;
   if(!psicologasCache.length){wrap.innerHTML='<div class="empty">No hay psicólogas activas en esta sede.</div>';mostrarLeyendaPsicologas(false);return;}
   wrap.innerHTML='<div class="hint">⏳ Cargando agenda de toda la sede…</div>';
   try{
     const fIni=fmtFecha(diasSemana[0]), fFin=fmtFecha(diasSemana[6]);
-    const sesSemana=await sbGetRango('sesiones','sede=eq.'+encodeURIComponent(sede)+
+    // Por psicóloga y no por sede: quien atiende en varias sedes no debe salir
+    // libre a una hora en que ya está ocupado en otra.
+    const sesSemana=await sbGetRango('sesiones','psicologa=in.('+
+      encodeURIComponent(psicologasCache.map(function(p){return '"'+p.nombre.replace(/"/g,'')+'"';}).join(','))+')'+
       '&fecha=gte.'+fIni+'&fecha=lte.'+fFin+'&order=fecha.asc,hora.asc');
     const hoyStr=fmtFecha(new Date());
     const haceNDias=fmtFecha(addDias(new Date(),-VENTANA_RENOVACION_DIAS));
@@ -426,8 +486,11 @@ async function cargarSemanaSede(diasSemana){
       r.forEach(function(x){x.psNombre=ps.nombre;});
       reservasTodas.push.apply(reservasTodas,r);
     }
+    const feriados=await cargarFeriados(diasSemana);
+    if(pedido!==pedidoActual)return;
+    feriadosSemana=feriados;
     mostrarLeyendaPsicologas(true);
-    renderGridSede(diasSemana,sesSemana,reservasTodas);
+    renderGridSede(diasVisibles(diasSemana),sesSemana,reservasTodas);
   }catch(e){
     wrap.innerHTML='<div class="empty" style="color:#dc2626">Error: '+e.message+'</div>';
     console.error(e);
@@ -436,6 +499,7 @@ async function cargarSemanaSede(diasSemana){
 function renderGridSede(diasSemana,sesSemana,reservasTodas){
   const wrap=document.getElementById('gridWrap');
   const todosLosSlots=_slotsDesde('08:00','20:00');
+  const listaPs=soloDisponibles?psicologasCache.filter(function(p){return !esExterno(p);}):psicologasCache;
 
   const ocupMapa={};
   sesSemana.forEach(function(s){
@@ -448,7 +512,7 @@ function renderGridSede(diasSemana,sesSemana,reservasTodas){
   });
 
   let html='<table class="grid"><thead><tr><th class="hora-col">Hora</th>'+
-    diasSemana.map(function(d){return '<th>'+diaFull[d.getDay()]+'<br>'+fmtCorta(d)+'</th>';}).join('')+
+    diasSemana.map(thDia).join('')+
     '</tr></thead><tbody>';
 
   todosLosSlots.forEach(function(hora){
@@ -456,18 +520,20 @@ function renderGridSede(diasSemana,sesSemana,reservasTodas){
     diasSemana.forEach(function(d){
       const diaNom=diaFull[d.getDay()];
       const fecha=fmtFecha(d);
-      const algunaTrabaja=psicologasCache.some(function(p){return diasTrabajaPs(p).indexOf(diaNom)>-1 && horasPsEnDia(p,diaNom).indexOf(hora)>-1;});
+      const algunaTrabaja=listaPs.some(function(p){return diasTrabajaPs(p).indexOf(diaNom)>-1 && horasPsEnDia(p,diaNom).indexOf(hora)>-1;});
       if(!algunaTrabaja){html+='<td class="fuera"></td>';return;}
 
       if(soloDisponibles){
-        const libres=psicologasCache.filter(function(p){
+        if(feriadosSemana[fecha]){html+='<td class="feriado"></td>';return;}
+        if(yaPaso(fecha,hora)){html+='<td class="pasado"></td>';return;}
+        const libres=listaPs.filter(function(p){
           return diasTrabajaPs(p).indexOf(diaNom)>-1 && horasPsEnDia(p,diaNom).indexOf(hora)>-1 &&
             !ocupMapa[p.nombre+'|'+fecha+'|'+hora] && !reservaMapa[p.nombre+'|'+fecha+'|'+hora];
         });
         if(!libres.length){html+='<td class="libre"></td>';return;}
-        html+='<td class="libre resaltado"><div style="font-size:9.5px;line-height:1.4;padding:2px 3px;text-align:left">'+
-          libres.map(function(p){const c=colorPsicologa(p);return '<div style="display:flex;align-items:center;gap:3px"><span class="sw" style="background:'+c+';border-color:'+c+';width:8px;height:8px;flex-shrink:0"></span>'+esc(p.nombre.replace('Lic. ',''))+'</div>';}).join('')+
-          '</div></td>';
+        html+='<td class="libre resaltado">'+libres.map(function(p){
+          return '<div class="libre-nom" title="'+esc(p.nombre)+'"><i style="background:'+colorPsicologa(p)+'"></i>'+esc(nombreCortoPs(p))+'</div>';
+        }).join('')+'</td>';
         return;
       }
 
@@ -499,6 +565,10 @@ function renderGridSede(diasSemana,sesSemana,reservasTodas){
 }
 function renderGrid(ps,diasSemana,sesSemana,reservasPorVencer){
   const wrap=document.getElementById('gridWrap');
+  if(soloDisponibles&&esExterno(ps)){
+    wrap.innerHTML='<div class="empty">'+esc(ps.nombre)+' solo atiende servicios especiales, por eso no tiene horarios disponibles.</div>';
+    return;
+  }
   const todosLosSlots=_slotsDesde('08:00','20:00');
 
   // Mapa fecha+hora -> sesión real ocupante
@@ -513,7 +583,7 @@ function renderGrid(ps,diasSemana,sesSemana,reservasPorVencer){
   });
 
   let html='<table class="grid"><thead><tr><th class="hora-col">Hora</th>'+
-    diasSemana.map(function(d){return '<th>'+diaFull[d.getDay()]+'<br>'+fmtCorta(d)+'</th>';}).join('')+
+    diasSemana.map(thDia).join('')+
     '</tr></thead><tbody>';
 
   todosLosSlots.forEach(function(hora){
@@ -523,10 +593,13 @@ function renderGrid(ps,diasSemana,sesSemana,reservasPorVencer){
       const fecha=fmtFecha(d);
       const dentroHorario=diasTrabajaPs(ps).indexOf(diaNom)>-1 && horasPsEnDia(ps,diaNom).indexOf(hora)>-1;
       if(!dentroHorario){html+='<td class="fuera"></td>';return;}
+      if(soloDisponibles&&feriadosSemana[fecha]){html+='<td class="feriado"></td>';return;}
+      if(soloDisponibles&&yaPaso(fecha,hora)){html+='<td class="pasado"></td>';return;}
       const key=fecha+'|'+hora;
       const ocup=ocupPorSlot[key];
       const reserva=reservaPorSlot[key];
       if(ocup&&reserva){
+        if(soloDisponibles){html+='<td class="libre"></td>';return;}
         html+='<td><div class="slot conflicto"><span class="tag rojo">⚠️ CONFLICTO</span><b>'+esc(ocup.paciente_nombre)+'</b><span>'+esc(ocup.terapia||'')+'</span><span style="font-size:9px">Pendiente de renovar: '+esc(reserva.paciente)+'</span></div></td>';
       }else if(ocup){
         if(soloDisponibles){html+='<td class="libre"></td>';return;}
@@ -535,7 +608,7 @@ function renderGrid(ps,diasSemana,sesSemana,reservasPorVencer){
         if(soloDisponibles){html+='<td class="libre"></td>';return;}
         html+='<td><div class="slot porvencer"><span class="tag amb">Por vencer · puede renovar</span><b>'+esc(reserva.paciente)+'</b><span>'+esc(reserva.terapia||'')+'</span></div></td>';
       }else{
-        html+='<td class="libre'+(soloDisponibles?' resaltado':'')+'"></td>';
+        html+='<td class="libre'+(soloDisponibles?' resaltado':'')+'">'+(soloDisponibles?'<div class="libre-nom">Libre</div>':'')+'</td>';
       }
     });
     html+='</tr>';
@@ -562,6 +635,15 @@ function actualizarModoDispositivo(){
 actualizarModoDispositivo();
 window.addEventListener('resize',actualizarModoDispositivo);
 window.addEventListener('orientationchange',actualizarModoDispositivo);
+
+// Pantalla completa real en celular horizontal. El navegador solo lo permite
+// después de un toque, por eso se activa con el primer toque en la agenda.
+document.addEventListener('click',function(){
+  if(!document.body.classList.contains('es-horizontal')||document.fullscreenElement)return;
+  const el=document.documentElement;
+  if(!el.requestFullscreen)return;
+  el.requestFullscreen({navigationUI:'hide'}).catch(function(){});
+});
 
 // PWA: manifest y service worker reales, para poder instalar la app en celular/laptop
 (function(){
