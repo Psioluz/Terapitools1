@@ -71,15 +71,23 @@ td.libre.resaltado{background:#ecfdf5;box-shadow:inset 0 0 0 2px #10b981}
 body.es-vertical header,body.es-vertical .filtros,body.es-vertical main{display:none}
 body.es-vertical .rotar-overlay{display:flex}
 
-/* ── Celular en horizontal (obligatorio para usar la app): la agenda ocupa
-   toda la pantalla; el header normal se oculta del todo y el logo pasa a
-   vivir en la MISMA franja que los controles (sede, semana, disponibles),
-   para no perder una fila entera solo por el logo. Abajo va la leyenda. ── */
+/* ── Celular en horizontal (obligatorio para usar la app): por defecto SOLO
+   se ve la agenda a pantalla completa. El header, los filtros y la leyenda
+   quedan ocultos; un botón flotante (⚙️) los muestra como panel encima de
+   la grilla solo cuando se necesitan, sin robarle espacio permanente. ── */
 .logo-horizontal{display:none}
+.fab-panel{display:none}
 body.es-horizontal header{display:none}
-body.es-horizontal .logo-horizontal{display:block;width:32px;height:32px;border-radius:8px;flex-shrink:0;align-self:center}
-body.es-horizontal .filtros{background:linear-gradient(135deg,var(--dark),var(--acc));
-  padding:6px 10px;gap:6px;flex-shrink:0;align-items:center}
+body.es-horizontal .filtros,body.es-horizontal .leyendas-wrap{display:none}
+body.es-horizontal main{padding:0}
+body.es-horizontal .card{border-radius:0;border:none}
+body.es-horizontal .fab-panel{display:flex;position:fixed;top:8px;right:8px;z-index:70;width:38px;height:38px;
+  border-radius:50%;background:var(--acc);color:#fff;border:none;font-size:17px;align-items:center;justify-content:center;
+  box-shadow:0 2px 10px rgba(0,0,0,.35);cursor:pointer;padding:0}
+body.es-horizontal.panel-abierto .filtros{display:flex;position:fixed;top:0;left:0;right:0;z-index:60;
+  background:linear-gradient(135deg,var(--dark),var(--acc));padding:8px 50px 8px 10px;gap:6px;align-items:center;
+  box-shadow:0 4px 15px rgba(0,0,0,.35)}
+body.es-horizontal.panel-abierto .logo-horizontal{display:block;width:30px;height:30px;border-radius:8px;flex-shrink:0;align-self:center}
 body.es-horizontal .campo{flex:1 1 120px;min-width:0}
 body.es-horizontal .campo label{color:rgba(255,255,255,.75);font-size:9.5px;margin-bottom:2px}
 body.es-horizontal .campo select{min-width:0;width:100%;padding:6px 8px;font-size:12px}
@@ -88,10 +96,9 @@ body.es-horizontal .nav button{padding:6px 9px;font-size:11px;flex:1}
 body.es-horizontal .nav .semana-label{min-width:0;font-size:10.5px;color:#fff}
 body.es-horizontal .toggle-disp{margin-left:0;flex:1 1 150px}
 body.es-horizontal .toggle-disp button{width:100%;background:#fff;padding:6px;font-size:11.5px}
-body.es-horizontal main{padding:0 8px 6px}
-body.es-horizontal .card{order:1}
-body.es-horizontal .leyenda{order:2;flex-shrink:0;font-size:9px;gap:6px;margin:5px 0 0}
-body.es-horizontal #leyendaPs{order:3;margin-top:2px}
+body.es-horizontal.panel-abierto .leyendas-wrap{display:block;position:fixed;left:0;right:0;bottom:0;z-index:60;
+  background:var(--bg);padding:6px 10px;box-shadow:0 -4px 15px rgba(0,0,0,.25);max-height:45vh;overflow:auto}
+body.es-horizontal .leyenda{font-size:9px;gap:6px;margin:4px 0 0}
 </style>
 </head>
 <body>
@@ -133,15 +140,19 @@ body.es-horizontal #leyendaPs{order:3;margin-top:2px}
   </div>
 </div>
 
+<button id="btnPanel" class="fab-panel" onclick="document.body.classList.toggle('panel-abierto')" title="Mostrar/ocultar filtros">⚙️</button>
+
 <main>
-  <div class="leyenda">
-    <span><span class="sw" style="background:var(--libre);border-color:var(--border)"></span>Libre</span>
-    <span id="legOcupadoGenerico"><span class="sw" style="background:var(--ocupado);border-color:var(--ocupado-bd)"></span>Ocupado</span>
-    <span><span class="sw" style="background:var(--porvencer);border-color:var(--porvencer-bd)"></span>Por vencer · puede renovar</span>
-    <span><span class="sw" style="background:var(--conflicto);border-color:var(--conflicto-bd)"></span>⚠️ Conflicto: ya se ofreció a otro paciente</span>
-    <span><span class="sw" style="background:var(--fuera);border-color:var(--border)"></span>Fuera de horario</span>
+  <div class="leyendas-wrap">
+    <div class="leyenda">
+      <span><span class="sw" style="background:var(--libre);border-color:var(--border)"></span>Libre</span>
+      <span id="legOcupadoGenerico"><span class="sw" style="background:var(--ocupado);border-color:var(--ocupado-bd)"></span>Ocupado</span>
+      <span><span class="sw" style="background:var(--porvencer);border-color:var(--porvencer-bd)"></span>Por vencer · puede renovar</span>
+      <span><span class="sw" style="background:var(--conflicto);border-color:var(--conflicto-bd)"></span>⚠️ Conflicto: ya se ofreció a otro paciente</span>
+      <span><span class="sw" style="background:var(--fuera);border-color:var(--border)"></span>Fuera de horario</span>
+    </div>
+    <div class="leyenda" id="leyendaPs" style="display:none"></div>
   </div>
-  <div class="leyenda" id="leyendaPs" style="display:none"></div>
   <div class="card">
     <div class="gridwrap" id="gridWrap"><div class="empty">Elige sede y psicóloga para ver su agenda.</div></div>
   </div>
