@@ -15,12 +15,14 @@
 *{margin:0;padding:0;box-sizing:border-box}
 :root{--acc:#e91e8c;--dark:#4a0e2e;--bg:#fdf0f7;--text:#1e293b;--muted:#64748b;--border:#e2e8f0;--card:#fff;
 --libre:#ffffff;--ocupado:#dbeafe;--ocupado-bd:#3b82f6;--porvencer:#fef3c7;--porvencer-bd:#d97706;--conflicto:#fee2e2;--conflicto-bd:#dc2626;--fuera:#e2e8f0}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text)}
-header{background:linear-gradient(135deg,var(--dark),var(--acc));color:#fff;padding:16px 20px;position:sticky;top:0;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.15);display:flex;align-items:center;gap:10px}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);
+  display:flex;flex-direction:column;overflow:hidden}
+header{background:linear-gradient(135deg,var(--dark),var(--acc));color:#fff;padding:16px 20px;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.15);display:flex;align-items:center;gap:10px;flex-shrink:0}
 header h1{font-size:16px;font-weight:900}
 header p{font-size:11px;opacity:.85;margin-top:2px}
 .logo-mobile{display:none}
-.filtros{max-width:1300px;margin:16px auto 0;padding:0 16px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+.filtros{width:100%;margin:0;padding:14px 20px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;flex-shrink:0}
 .campo label{font-size:11px;font-weight:800;color:var(--muted);display:block;margin-bottom:4px}
 .campo select{padding:11px 14px;border:1.5px solid var(--border);border-radius:10px;font-size:14px;background:#fff;min-width:220px;color:var(--text)}
 .nav{display:flex;align-items:center;gap:8px}
@@ -30,11 +32,11 @@ header p{font-size:11px;opacity:.85;margin-top:2px}
 .toggle-disp{margin-left:auto}
 .toggle-disp button{padding:11px 16px;border-radius:10px;border:1.5px solid var(--acc);background:#fff;color:var(--acc);font-weight:800;font-size:13px;cursor:pointer}
 .toggle-disp button.on{background:var(--acc);color:#fff}
-main{max-width:1300px;margin:0 auto;padding:16px}
-.leyenda{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--muted);margin-bottom:10px;align-items:center}
+main{width:100%;margin:0;padding:0 20px 16px;flex:1;min-height:0;display:flex;flex-direction:column}
+.leyenda{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--muted);margin-bottom:10px;align-items:center;flex-shrink:0}
 .leyenda .sw{width:13px;height:13px;border-radius:3px;display:inline-block;margin-right:5px;vertical-align:middle;border:1.5px solid}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
-.gridwrap{overflow:auto;max-height:75vh}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;flex:1;min-height:0;display:flex;flex-direction:column}
+.gridwrap{overflow:auto;flex:1}
 table.grid{border-collapse:collapse;width:100%;font-size:11.5px}
 table.grid th{position:sticky;top:0;background:#fdf2f8;z-index:5;padding:8px 4px;font-size:10.5px;font-weight:800;color:var(--dark);border-bottom:2px solid var(--border);text-align:center}
 table.grid th.hora-col{position:sticky;left:0;top:0;z-index:6;background:#fdf2f8}
@@ -54,33 +56,50 @@ td.libre.resaltado{background:#ecfdf5;box-shadow:inset 0 0 0 2px #10b981}
 .empty{padding:30px;text-align:center;color:var(--muted);font-size:13px}
 .hint{font-size:11px;color:var(--muted);padding:10px 16px}
 
-/* ── Celular: la agenda ocupa toda la pantalla; arriba solo el logo +
-   controles (sede, semana, disponibles), abajo la leyenda de colores ── */
-@media (max-width:820px){
-  html,body{height:100%}
-  body{display:flex;flex-direction:column;overflow:hidden}
-  header{padding:8px 12px}
+/* ── Aviso de "gira tu celular": obligatorio en celular mientras esté en
+   vertical. Se basa en orientación real (no solo ancho), para que no se
+   confunda con una ventana angosta de PC. ── */
+.rotar-overlay{display:none;position:fixed;inset:0;z-index:999;background:linear-gradient(135deg,var(--dark),var(--acc));
+  color:#fff;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:14px}
+.rotar-overlay .icono{font-size:56px;animation:girarTel 1.6s ease-in-out infinite}
+.rotar-overlay h2{font-size:19px;font-weight:900}
+.rotar-overlay p{font-size:13px;opacity:.9;max-width:280px;line-height:1.4}
+@keyframes girarTel{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
+@media (orientation:portrait) and (max-width:900px){
+  header,.filtros,main{display:none}
+  .rotar-overlay{display:flex}
+}
+
+/* ── Celular en horizontal (obligatorio para usar la app): la agenda ocupa
+   toda la pantalla, arriba solo el logo + controles (sede, semana,
+   disponibles), abajo la leyenda de colores ── */
+@media (orientation:landscape) and (max-height:500px){
+  header{padding:6px 12px}
   .header-text{display:none}
-  .logo-mobile{display:block;width:30px;height:30px;border-radius:8px;flex-shrink:0}
-  .filtros{background:linear-gradient(135deg,var(--dark),var(--acc));margin:0;max-width:none;
-    padding:8px 12px 10px;gap:8px;position:sticky;top:0;z-index:19;flex-shrink:0}
+  .logo-mobile{display:block;width:26px;height:26px;border-radius:7px;flex-shrink:0}
+  .filtros{background:linear-gradient(135deg,var(--dark),var(--acc));
+    padding:6px 12px 8px;gap:6px;flex-shrink:0}
   .campo{flex:1 1 130px;min-width:0}
-  .campo label{color:rgba(255,255,255,.75)}
-  .campo select{min-width:0;width:100%;padding:9px 10px;font-size:13px}
+  .campo label{color:rgba(255,255,255,.75);font-size:10px;margin-bottom:2px}
+  .campo select{min-width:0;width:100%;padding:7px 9px;font-size:12.5px}
   .nav{flex:1 1 100%;justify-content:space-between;gap:6px}
-  .nav button{padding:8px 10px;font-size:12px;flex:1}
-  .nav .semana-label{min-width:0;font-size:11.5px;color:#fff}
+  .nav button{padding:6px 10px;font-size:11.5px;flex:1}
+  .nav .semana-label{min-width:0;font-size:11px;color:#fff}
   .toggle-disp{margin-left:0;flex:1 1 100%}
-  .toggle-disp button{width:100%;background:#fff}
-  main{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px;margin:0;max-width:none}
-  .card{order:1;flex:1;min-height:0;display:flex;flex-direction:column}
-  .gridwrap{flex:1;max-height:none}
-  .leyenda{order:2;flex-shrink:0;font-size:9.5px;gap:8px;margin:8px 0 0}
-  #leyendaPs{order:3;margin-top:4px}
+  .toggle-disp button{width:100%;background:#fff;padding:7px}
+  main{padding:0 8px 6px}
+  .card{order:1}
+  .leyenda{order:2;flex-shrink:0;font-size:9.5px;gap:8px;margin:6px 0 0}
+  #leyendaPs{order:3;margin-top:3px}
 }
 </style>
 </head>
 <body>
+<div class="rotar-overlay">
+  <div class="icono">📱</div>
+  <h2>Gira tu celular</h2>
+  <p>La Agenda Semanal se usa en horizontal. Gira tu celular para continuar.</p>
+</div>
 <header>
   <img src="icon-192.png" alt="Psicoluz" class="logo-mobile">
   <div class="header-text">
