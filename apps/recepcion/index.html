@@ -6653,6 +6653,24 @@ function abrirPago(sesId){
       if(!seguir)return;
     }
   }
+  // Si esta sesión/cuota YA está pagada (saldo 0), cobrar aquí no suma
+  // nada real - probablemente la recepcionista quiere registrar un pago
+  // para OTRA cosa (una cuota del paquete, otra sesión suelta) y hizo
+  // clic en la fila equivocada. Antes el monto se precargaba igual con
+  // el costo total completo (bug de "0 es falsy" en JS: `ses.saldo||
+  // ses.costoTotal` trataba un saldo de exactamente 0 como "sin dato" y
+  // caía al costo total) - eso llevó a registrar pagos de más sobre
+  // sesiones ya saldadas mientras el paquete real quedaba debiendo esa
+  // misma plata (caso Gael Tadeo García Urrutia Quispe: un pago de su
+  // paquete de 12 sesiones quedó enganchado a una Consulta de semanas
+  // atrás que ya estaba pagada, sobrepagándola en S/10 mientras el
+  // paquete nuevo aparecía debiendo esos mismos S/10).
+  if((parseFloat(ses.saldo)||0)<=0.004){
+    const seguir=confirm('⚠️ Esta sesión/cuota YA ESTÁ PAGADA (saldo S/0).\n\n'+
+      '¿Seguro que el pago es para ESTA fila y no para otra cosa (una cuota del paquete, otra sesión pendiente)?\n\n'+
+      'Presiona Cancelar para cerrar esto y cobrar en la fila correcta.');
+    if(!seguir)return;
+  }
   _pagoSesionId=sesId;
   
   
@@ -6678,8 +6696,10 @@ function abrirPago(sesId){
   
   
   document.getElementById('pg-fecha').value=today();
-  document.getElementById('pg-monto').value=ses.saldo||ses.costoTotal||0;
-  pgInicializarMetodos(document.getElementById('pg-monto').value);
+  const saldoDefinido=ses.saldo!==null&&ses.saldo!==undefined&&!isNaN(parseFloat(ses.saldo));
+  const montoPrecargado=saldoDefinido?parseFloat(ses.saldo):(ses.costoTotal||0);
+  document.getElementById('pg-monto').value=montoPrecargado;
+  pgInicializarMetodos(montoPrecargado);
   pgRenderPendientes(pacPreSel?pacPreSel.nombre:ses.pacId,ses.id);
 
   
