@@ -45,7 +45,9 @@ table.grid td.hora-col{position:sticky;left:0;background:#fff;z-index:4;font-wei
 td.fuera{background:repeating-linear-gradient(135deg,var(--fuera),var(--fuera) 6px,#eef1f5 6px,#eef1f5 12px)}
 td.libre{background:var(--libre)}
 td.libre.resaltado{background:#ecfdf5;box-shadow:inset 0 0 0 2px #10b981}
-.slot{border-radius:7px;padding:4px 6px;font-size:10.5px;line-height:1.3;height:100%;display:flex;flex-direction:column;gap:1px;cursor:default}
+.celda-multi{display:flex;flex-direction:column;gap:3px}
+.slot{border-radius:7px;padding:4px 6px;font-size:10.5px;line-height:1.3;display:flex;flex-direction:column;gap:1px;cursor:default}
+.celda-multi .slot{height:auto}
 .slot.ocupado{background:var(--ocupado);border-left:4px solid var(--ocupado-bd)}
 .slot.porvencer{background:var(--porvencer);border-left:4px solid var(--porvencer-bd)}
 .slot.conflicto{background:var(--conflicto);border-left:4px solid var(--conflicto-bd)}
@@ -57,41 +59,38 @@ td.libre.resaltado{background:#ecfdf5;box-shadow:inset 0 0 0 2px #10b981}
 .hint{font-size:11px;color:var(--muted);padding:10px 16px}
 
 /* ── Aviso de "gira tu celular": obligatorio en celular mientras esté en
-   vertical. Se basa en orientación real (no solo ancho), para que no se
-   confunda con una ventana angosta de PC. ── */
+   vertical. body.es-movil/.es-vertical/.es-horizontal los pone JS, según el
+   tipo de dispositivo real (no el tamaño de ventana), para que funcione
+   igual en cualquier celular o tablet y nunca se active en una PC. ── */
 .rotar-overlay{display:none;position:fixed;inset:0;z-index:999;background:linear-gradient(135deg,var(--dark),var(--acc));
   color:#fff;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:14px}
 .rotar-overlay .icono{font-size:56px;animation:girarTel 1.6s ease-in-out infinite}
 .rotar-overlay h2{font-size:19px;font-weight:900}
 .rotar-overlay p{font-size:13px;opacity:.9;max-width:280px;line-height:1.4}
 @keyframes girarTel{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
-@media (orientation:portrait) and (max-width:900px){
-  header,.filtros,main{display:none}
-  .rotar-overlay{display:flex}
-}
+body.es-vertical header,body.es-vertical .filtros,body.es-vertical main{display:none}
+body.es-vertical .rotar-overlay{display:flex}
 
 /* ── Celular en horizontal (obligatorio para usar la app): la agenda ocupa
    toda la pantalla, arriba solo el logo + controles (sede, semana,
-   disponibles), abajo la leyenda de colores ── */
-@media (orientation:landscape) and (max-height:500px){
-  header{padding:6px 12px}
-  .header-text{display:none}
-  .logo-mobile{display:block;width:26px;height:26px;border-radius:7px;flex-shrink:0}
-  .filtros{background:linear-gradient(135deg,var(--dark),var(--acc));
-    padding:6px 12px 8px;gap:6px;flex-shrink:0}
-  .campo{flex:1 1 130px;min-width:0}
-  .campo label{color:rgba(255,255,255,.75);font-size:10px;margin-bottom:2px}
-  .campo select{min-width:0;width:100%;padding:7px 9px;font-size:12.5px}
-  .nav{flex:1 1 100%;justify-content:space-between;gap:6px}
-  .nav button{padding:6px 10px;font-size:11.5px;flex:1}
-  .nav .semana-label{min-width:0;font-size:11px;color:#fff}
-  .toggle-disp{margin-left:0;flex:1 1 100%}
-  .toggle-disp button{width:100%;background:#fff;padding:7px}
-  main{padding:0 8px 6px}
-  .card{order:1}
-  .leyenda{order:2;flex-shrink:0;font-size:9.5px;gap:8px;margin:6px 0 0}
-  #leyendaPs{order:3;margin-top:3px}
-}
+   disponibles) en una sola franja angosta, abajo la leyenda de colores ── */
+body.es-horizontal header{padding:6px 10px}
+body.es-horizontal .header-text{display:none}
+body.es-horizontal .logo-mobile{display:block;width:24px;height:24px;border-radius:6px;flex-shrink:0}
+body.es-horizontal .filtros{background:linear-gradient(135deg,var(--dark),var(--acc));
+  padding:6px 10px 8px;gap:6px;flex-shrink:0}
+body.es-horizontal .campo{flex:1 1 120px;min-width:0}
+body.es-horizontal .campo label{color:rgba(255,255,255,.75);font-size:9.5px;margin-bottom:2px}
+body.es-horizontal .campo select{min-width:0;width:100%;padding:6px 8px;font-size:12px}
+body.es-horizontal .nav{flex:1 1 auto;justify-content:space-between;gap:5px}
+body.es-horizontal .nav button{padding:6px 9px;font-size:11px;flex:1}
+body.es-horizontal .nav .semana-label{min-width:0;font-size:10.5px;color:#fff}
+body.es-horizontal .toggle-disp{margin-left:0;flex:1 1 150px}
+body.es-horizontal .toggle-disp button{width:100%;background:#fff;padding:6px;font-size:11.5px}
+body.es-horizontal main{padding:0 8px 6px}
+body.es-horizontal .card{order:1}
+body.es-horizontal .leyenda{order:2;flex-shrink:0;font-size:9px;gap:6px;margin:5px 0 0}
+body.es-horizontal #leyendaPs{order:3;margin-top:2px}
 </style>
 </head>
 <body>
@@ -478,7 +477,7 @@ function renderGridSede(diasSemana,sesSemana,reservasTodas){
           celdaHtml+='<div class="slot porvencer" style="border-left-color:'+c+'"><span class="tag amb">Por vencer · puede renovar</span><b>'+esc(it.reserva.paciente)+'</b><span>'+esc(it.reserva.terapia||'')+' · '+nombreCorto+'</span></div>';
         }
       });
-      html+='<td>'+celdaHtml+'</td>';
+      html+='<td><div class="celda-multi">'+celdaHtml+'</div></td>';
     });
     html+='</tr>';
   });
@@ -534,6 +533,22 @@ function renderGrid(ps,diasSemana,sesSemana,reservasPorVencer){
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c];});}
 
 cargarSedes();
+
+// Detecta si es un celular/tablet de verdad (no por ancho de ventana, que
+// varía mucho entre equipos, sino por tipo de dispositivo) para exigir
+// horizontal solo ahí y nunca en una PC/laptop con ventana angosta.
+function actualizarModoDispositivo(){
+  const esTactil=matchMedia('(pointer:coarse)').matches && matchMedia('(hover:none)').matches;
+  const esMovilUA=/Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent);
+  const esMovil=esMovilUA||esTactil;
+  const esVertical=window.innerHeight>window.innerWidth;
+  document.body.classList.toggle('es-movil',esMovil);
+  document.body.classList.toggle('es-vertical',esMovil&&esVertical);
+  document.body.classList.toggle('es-horizontal',esMovil&&!esVertical);
+}
+actualizarModoDispositivo();
+window.addEventListener('resize',actualizarModoDispositivo);
+window.addEventListener('orientationchange',actualizarModoDispositivo);
 
 // PWA: manifest y service worker reales, para poder instalar la app en celular/laptop
 (function(){
