@@ -16,9 +16,10 @@
 :root{--acc:#e91e8c;--dark:#4a0e2e;--bg:#fdf0f7;--text:#1e293b;--muted:#64748b;--border:#e2e8f0;--card:#fff;
 --libre:#ffffff;--ocupado:#dbeafe;--ocupado-bd:#3b82f6;--porvencer:#fef3c7;--porvencer-bd:#d97706;--conflicto:#fee2e2;--conflicto-bd:#dc2626;--fuera:#e2e8f0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text)}
-header{background:linear-gradient(135deg,var(--dark),var(--acc));color:#fff;padding:16px 20px;position:sticky;top:0;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+header{background:linear-gradient(135deg,var(--dark),var(--acc));color:#fff;padding:16px 20px;position:sticky;top:0;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.15);display:flex;align-items:center;gap:10px}
 header h1{font-size:16px;font-weight:900}
 header p{font-size:11px;opacity:.85;margin-top:2px}
+.logo-mobile{display:none}
 .filtros{max-width:1300px;margin:16px auto 0;padding:0 16px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
 .campo label{font-size:11px;font-weight:800;color:var(--muted);display:block;margin-bottom:4px}
 .campo select{padding:11px 14px;border:1.5px solid var(--border);border-radius:10px;font-size:14px;background:#fff;min-width:220px;color:var(--text)}
@@ -52,12 +53,40 @@ td.libre.resaltado{background:#ecfdf5;box-shadow:inset 0 0 0 2px #10b981}
 .tag.rojo{background:#dc2626;color:#fff}
 .empty{padding:30px;text-align:center;color:var(--muted);font-size:13px}
 .hint{font-size:11px;color:var(--muted);padding:10px 16px}
+
+/* ── Celular: la agenda ocupa toda la pantalla; arriba solo el logo +
+   controles (sede, semana, disponibles), abajo la leyenda de colores ── */
+@media (max-width:820px){
+  html,body{height:100%}
+  body{display:flex;flex-direction:column;overflow:hidden}
+  header{padding:8px 12px}
+  .header-text{display:none}
+  .logo-mobile{display:block;width:30px;height:30px;border-radius:8px;flex-shrink:0}
+  .filtros{background:linear-gradient(135deg,var(--dark),var(--acc));margin:0;max-width:none;
+    padding:8px 12px 10px;gap:8px;position:sticky;top:0;z-index:19;flex-shrink:0}
+  .campo{flex:1 1 130px;min-width:0}
+  .campo label{color:rgba(255,255,255,.75)}
+  .campo select{min-width:0;width:100%;padding:9px 10px;font-size:13px}
+  .nav{flex:1 1 100%;justify-content:space-between;gap:6px}
+  .nav button{padding:8px 10px;font-size:12px;flex:1}
+  .nav .semana-label{min-width:0;font-size:11.5px;color:#fff}
+  .toggle-disp{margin-left:0;flex:1 1 100%}
+  .toggle-disp button{width:100%;background:#fff}
+  main{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px;margin:0;max-width:none}
+  .card{order:1;flex:1;min-height:0;display:flex;flex-direction:column}
+  .gridwrap{flex:1;max-height:none}
+  .leyenda{order:2;flex-shrink:0;font-size:9.5px;gap:8px;margin:8px 0 0}
+  #leyendaPs{order:3;margin-top:4px}
+}
 </style>
 </head>
 <body>
 <header>
-  <h1>📆 Psicoluz Agenda Semanal</h1>
-  <p>Solo lectura. Vista de ocupación por sede y psicóloga, semana por semana.</p>
+  <img src="icon-192.png" alt="Psicoluz" class="logo-mobile">
+  <div class="header-text">
+    <h1>📆 Psicoluz Agenda Semanal</h1>
+    <p>Solo lectura. Vista de ocupación por sede y psicóloga, semana por semana.</p>
+  </div>
 </header>
 
 <div class="filtros">
@@ -87,11 +116,12 @@ td.libre.resaltado{background:#ecfdf5;box-shadow:inset 0 0 0 2px #10b981}
 <main>
   <div class="leyenda">
     <span><span class="sw" style="background:var(--libre);border-color:var(--border)"></span>Libre</span>
-    <span><span class="sw" style="background:var(--ocupado);border-color:var(--ocupado-bd)"></span>Ocupado</span>
+    <span id="legOcupadoGenerico"><span class="sw" style="background:var(--ocupado);border-color:var(--ocupado-bd)"></span>Ocupado</span>
     <span><span class="sw" style="background:var(--porvencer);border-color:var(--porvencer-bd)"></span>Por vencer · puede renovar</span>
     <span><span class="sw" style="background:var(--conflicto);border-color:var(--conflicto-bd)"></span>⚠️ Conflicto: ya se ofreció a otro paciente</span>
     <span><span class="sw" style="background:var(--fuera);border-color:var(--border)"></span>Fuera de horario</span>
   </div>
+  <div class="leyenda" id="leyendaPs" style="display:none"></div>
   <div class="card">
     <div class="gridwrap" id="gridWrap"><div class="empty">Elige sede y psicóloga para ver su agenda.</div></div>
   </div>
@@ -172,6 +202,28 @@ function lunesDeSemana(d){
 const MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function fmtCorta(d){return d.getDate()+' '+MESES[d.getMonth()];}
 
+// Mismo color por psicóloga que usan Recepción/Gerencia: si la recepcionista
+// le asignó un color propio (psicologas.color_agenda) se respeta ese; si no,
+// se usa la misma paleta + hash que ellas, para que el color coincida siempre.
+const PALETA_PS=['#7c3aed','#059669','#dc2626','#2563eb','#d97706','#db2777','#0891b2','#65a30d','#9333ea','#ea580c','#0d9488','#4f46e5'];
+function colorPsicologa(ps){
+  if(ps&&ps.color_agenda)return ps.color_agenda;
+  const s=String((ps&&ps.id)||(ps&&ps.nombre)||'');
+  let h=0;for(let i=0;i<s.length;i++){h=(h*31+s.charCodeAt(i))>>>0;}
+  return PALETA_PS[h%PALETA_PS.length];
+}
+function mostrarLeyendaPsicologas(mostrar){
+  const cont=document.getElementById('leyendaPs');
+  const ocupGen=document.getElementById('legOcupadoGenerico');
+  if(!mostrar){cont.style.display='none';cont.innerHTML='';if(ocupGen)ocupGen.style.display='';return;}
+  if(ocupGen)ocupGen.style.display='none';
+  cont.innerHTML=psicologasCache.slice().sort(function(a,b){return(a.nombre||'').localeCompare(b.nombre||'');}).map(function(p){
+    const c=colorPsicologa(p);
+    return '<span><span class="sw" style="background:'+c+';border-color:'+c+'"></span>'+esc(p.nombre.replace('Lic. ',''))+'</span>';
+  }).join('');
+  cont.style.display='flex';
+}
+
 // ── Estado ──
 let weekStart=lunesDeSemana(new Date());
 let soloDisponibles=false;
@@ -203,6 +255,7 @@ async function onSedeChange(){
     const data=await sbGet('psicologas',{select:'*',sede:'eq.'+sede,estado:'not.in.(inactiva,cesada,prueba)',order:'nombre.asc'});
     psicologasCache=data;
     selPs.innerHTML='<option value="">Elige una psicóloga…</option>'+
+      '<option value="__TODAS__">👥 Todas (ver toda la sede)</option>'+
       data.map(function(p){return '<option value="'+p.nombre+'">'+p.nombre.replace('Lic. ','')+'</option>';}).join('');
   }catch(e){
     selPs.innerHTML='<option value="">Error cargando</option>';
@@ -223,7 +276,9 @@ async function cargarSemana(){
   const wrap=document.getElementById('gridWrap');
   const diasSemana=[0,1,2,3,4,5,6].map(function(i){return addDias(weekStart,i);});
   document.getElementById('semanaLabel').textContent=fmtCorta(diasSemana[0])+' al '+fmtCorta(diasSemana[6]);
-  if(!psNombre){wrap.innerHTML='<div class="empty">Elige una psicóloga para ver su agenda.</div>';return;}
+  if(!psNombre){wrap.innerHTML='<div class="empty">Elige una psicóloga para ver su agenda.</div>';mostrarLeyendaPsicologas(false);return;}
+  if(psNombre==='__TODAS__'){await cargarSemanaSede(diasSemana);return;}
+  mostrarLeyendaPsicologas(false);
   const ps=psicologasCache.find(function(p){return p.nombre===psNombre;});
   if(!ps){wrap.innerHTML='<div class="empty">No se encontró a esta psicóloga.</div>';return;}
 
@@ -320,9 +375,100 @@ async function calcularPorVencer(ps,diasSemana,hoyStr,haceNDias){
   return reservas;
 }
 
+// Vista "toda la sede": igual que la de una sola psicóloga, pero junta a
+// todas las psicólogas activas de la sede en la misma grilla, cada una con
+// su propio color (colorPsicologa), para comparar ocupación de un vistazo.
+async function cargarSemanaSede(diasSemana){
+  const wrap=document.getElementById('gridWrap');
+  const sede=document.getElementById('selSede').value;
+  if(!psicologasCache.length){wrap.innerHTML='<div class="empty">No hay psicólogas activas en esta sede.</div>';mostrarLeyendaPsicologas(false);return;}
+  wrap.innerHTML='<div class="hint">⏳ Cargando agenda de toda la sede…</div>';
+  try{
+    const fIni=fmtFecha(diasSemana[0]), fFin=fmtFecha(diasSemana[6]);
+    const sesSemana=await sbGetRango('sesiones','sede=eq.'+encodeURIComponent(sede)+
+      '&fecha=gte.'+fIni+'&fecha=lte.'+fFin+'&order=fecha.asc,hora.asc');
+    const hoyStr=fmtFecha(new Date());
+    const haceNDias=fmtFecha(addDias(new Date(),-VENTANA_RENOVACION_DIAS));
+    const reservasTodas=[];
+    for(const ps of psicologasCache){
+      const r=await calcularPorVencer(ps,diasSemana,hoyStr,haceNDias);
+      r.forEach(function(x){x.psNombre=ps.nombre;});
+      reservasTodas.push.apply(reservasTodas,r);
+    }
+    mostrarLeyendaPsicologas(true);
+    renderGridSede(diasSemana,sesSemana,reservasTodas);
+  }catch(e){
+    wrap.innerHTML='<div class="empty" style="color:#dc2626">Error: '+e.message+'</div>';
+    console.error(e);
+  }
+}
+function renderGridSede(diasSemana,sesSemana,reservasTodas){
+  const wrap=document.getElementById('gridWrap');
+  const todosLosSlots=_slotsDesde('08:00','20:00');
+
+  const ocupMapa={};
+  sesSemana.forEach(function(s){
+    if(ESTADOS_NO_OCUPAN.indexOf(s.estado)>-1)return;
+    ocupMapa[s.psicologa+'|'+s.fecha+'|'+s.hora.substring(0,5)]=s;
+  });
+  const reservaMapa={};
+  reservasTodas.forEach(function(r){
+    reservaMapa[r.psNombre+'|'+r.fecha+'|'+r.hora.substring(0,5)]=r;
+  });
+
+  let html='<table class="grid"><thead><tr><th class="hora-col">Hora</th>'+
+    diasSemana.map(function(d){return '<th>'+diaFull[d.getDay()]+'<br>'+fmtCorta(d)+'</th>';}).join('')+
+    '</tr></thead><tbody>';
+
+  todosLosSlots.forEach(function(hora){
+    html+='<tr><td class="hora-col">'+hora+'</td>';
+    diasSemana.forEach(function(d){
+      const diaNom=diaFull[d.getDay()];
+      const fecha=fmtFecha(d);
+      const algunaTrabaja=psicologasCache.some(function(p){return diasTrabajaPs(p).indexOf(diaNom)>-1 && horasPsEnDia(p,diaNom).indexOf(hora)>-1;});
+      if(!algunaTrabaja){html+='<td class="fuera"></td>';return;}
+
+      if(soloDisponibles){
+        const libres=psicologasCache.filter(function(p){
+          return diasTrabajaPs(p).indexOf(diaNom)>-1 && horasPsEnDia(p,diaNom).indexOf(hora)>-1 &&
+            !ocupMapa[p.nombre+'|'+fecha+'|'+hora] && !reservaMapa[p.nombre+'|'+fecha+'|'+hora];
+        });
+        if(!libres.length){html+='<td class="libre"></td>';return;}
+        html+='<td class="libre resaltado"><div style="font-size:9.5px;line-height:1.4;padding:2px 3px;text-align:left">'+
+          libres.map(function(p){const c=colorPsicologa(p);return '<div style="display:flex;align-items:center;gap:3px"><span class="sw" style="background:'+c+';border-color:'+c+';width:8px;height:8px;flex-shrink:0"></span>'+esc(p.nombre.replace('Lic. ',''))+'</div>';}).join('')+
+          '</div></td>';
+        return;
+      }
+
+      const items=[];
+      psicologasCache.forEach(function(ps){
+        const ocup=ocupMapa[ps.nombre+'|'+fecha+'|'+hora];
+        const reserva=reservaMapa[ps.nombre+'|'+fecha+'|'+hora];
+        if(ocup||reserva)items.push({ps:ps,ocup:ocup,reserva:reserva});
+      });
+      if(!items.length){html+='<td class="libre"></td>';return;}
+      let celdaHtml='';
+      items.forEach(function(it){
+        const c=colorPsicologa(it.ps);
+        const nombreCorto=esc(it.ps.nombre.replace('Lic. ',''));
+        if(it.ocup&&it.reserva){
+          celdaHtml+='<div class="slot conflicto" style="border-left-color:'+c+'"><span class="tag rojo">⚠️ CONFLICTO</span><b>'+esc(it.ocup.paciente_nombre)+'</b><span>'+esc(it.ocup.terapia||'')+' · '+nombreCorto+'</span><span style="font-size:9px">Pendiente de renovar: '+esc(it.reserva.paciente)+'</span></div>';
+        }else if(it.ocup){
+          celdaHtml+='<div class="slot ocupado" style="background:'+c+'22;border-left-color:'+c+'"><b>'+esc(it.ocup.paciente_nombre)+'</b><span>'+esc(it.ocup.terapia||'')+' · '+nombreCorto+'</span></div>';
+        }else if(it.reserva){
+          celdaHtml+='<div class="slot porvencer" style="border-left-color:'+c+'"><span class="tag amb">Por vencer · puede renovar</span><b>'+esc(it.reserva.paciente)+'</b><span>'+esc(it.reserva.terapia||'')+' · '+nombreCorto+'</span></div>';
+        }
+      });
+      html+='<td>'+celdaHtml+'</td>';
+    });
+    html+='</tr>';
+  });
+  html+='</tbody></table>';
+  wrap.innerHTML=html;
+}
 function renderGrid(ps,diasSemana,sesSemana,reservasPorVencer){
   const wrap=document.getElementById('gridWrap');
-  const todosLosSlots=_slotsDesde('08:00','20:45');
+  const todosLosSlots=_slotsDesde('08:00','20:00');
 
   // Mapa fecha+hora -> sesión real ocupante
   const ocupPorSlot={};
