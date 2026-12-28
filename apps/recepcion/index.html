@@ -4915,11 +4915,19 @@ async function reemplazarPendientesPaquete(){
     
     
     
+    const nrosYaUsados=new Set(DB.sesiones.filter(function(s){
+      return s._sb&&s._sb.programa_id===progRow.id&&s.tipo==='paquete'&&_ESTADOS_SIN_RANGO_PAQ.indexOf(s.estado)===-1;
+    }).map(function(s){return s.nroSes;}));
+    let nroMaxUsado=Math.max(0,totalSesiones,...Array.from(nrosYaUsados));
     for(let idx=0;idx<sim.eventos.length;idx++){
       const ev=sim.eventos[idx];
       const f=filas[ev.filaIdx];
-      const nro=nrosLiberados[idx];
-      const saldoSesion=saldoPorNro[nro]||0;
+      const nroOriginal=nrosLiberados[idx];
+      const saldoSesion=saldoPorNro[nroOriginal]||0;
+      let nro=nroOriginal;
+      if(nrosYaUsados.has(nro))nro=++nroMaxUsado;
+      nrosYaUsados.add(nro);
+      if(nro>nroMaxUsado)nroMaxUsado=nro;
       const filaSes={fecha:ev.fecha,hora:ev.hora,paciente_nombre:pac.nombre,paciente_tel:pac.tel||'',
         psicologa:f.psicologa.nombre,terapia:f.terapia,estado:'programado',tipo:progRow.tipo||'paquete',
         nro_en_paquete:nro,total_paquete:totalSesiones,costo_total:progRow.costo_total,
@@ -9262,7 +9270,7 @@ async function renderHistorial(){
     '</div>'+
     '<div style="font-size:13px;font-weight:800;color:var(--muted);margin-bottom:8px">📋 Registro de Sesiones</div>'+
     (filasTabla.length?
-      '<div style="max-width:100%;overflow-x:auto"><table style="table-layout:auto;font-size:11px"><thead><tr><th>Fecha</th><th>Psicóloga</th><th>Terapia</th><th>Estado</th><th>Tipo</th><th>Costo</th><th>Notas</th><th style="position:sticky;right:0;box-shadow:-2px 0 4px rgba(0,0,0,.25)">Acción</th></tr></thead><tbody>'+
+      '<div style="max-width:100%;overflow-x:auto"><table style="table-layout:auto;font-size:11px"><thead><tr><th>Fecha</th><th>Psicóloga</th><th>Terapia</th><th>Estado</th><th>Tipo</th><th>Costo</th><th style="min-width:140px">Notas</th><th style="position:sticky;right:0;box-shadow:-2px 0 4px rgba(0,0,0,.25)">Acción</th></tr></thead><tbody>'+
       filasTabla.map(s=>{
         if(s.esPagoSuelto){
           const total=s.pagosGrupo.reduce(function(a,p){return a+(p.monto||0);},0);
@@ -9345,7 +9353,7 @@ async function renderHistorial(){
             
             ((s.totalPaq||1)>1?s.tipo+' '+_paqLabel(s):s.tipo))+'</span></td>'+
           '<td style="white-space:nowrap">'+costoCelda+'</td>'+
-          '<td style="font-size:11px;color:var(--muted)">'+notasCelda+'</td>'+
+          '<td style="font-size:11px;color:var(--muted);min-width:140px">'+notasCelda+'</td>'+
           '<td style="white-space:nowrap;position:sticky;right:0;background:'+(esOpacaFila?'var(--bg)':'#fff')+';box-shadow:-2px 0 4px rgba(0,0,0,.1)">'+((s.estado==='programado'||s.estado==='noasistio'||s.estado==='permiso'||s.estado==='congelado'||(s.estado==='cancelado'&&s.fecha>=today()))?botonesAsistenciaCompactoHTML(s):
             '<span style="font-size:11px;color:var(--muted)">-</span>')+'</td></tr>';
       }).join('')+
