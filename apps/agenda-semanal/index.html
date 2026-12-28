@@ -72,13 +72,14 @@ body.es-vertical header,body.es-vertical .filtros,body.es-vertical main{display:
 body.es-vertical .rotar-overlay{display:flex}
 
 /* ── Celular en horizontal (obligatorio para usar la app): la agenda ocupa
-   toda la pantalla, arriba solo el logo + controles (sede, semana,
-   disponibles) en una sola franja angosta, abajo la leyenda de colores ── */
-body.es-horizontal header{padding:6px 10px}
-body.es-horizontal .header-text{display:none}
-body.es-horizontal .logo-mobile{display:block;width:24px;height:24px;border-radius:6px;flex-shrink:0}
+   toda la pantalla; el header normal se oculta del todo y el logo pasa a
+   vivir en la MISMA franja que los controles (sede, semana, disponibles),
+   para no perder una fila entera solo por el logo. Abajo va la leyenda. ── */
+.logo-horizontal{display:none}
+body.es-horizontal header{display:none}
+body.es-horizontal .logo-horizontal{display:block;width:32px;height:32px;border-radius:8px;flex-shrink:0;align-self:center}
 body.es-horizontal .filtros{background:linear-gradient(135deg,var(--dark),var(--acc));
-  padding:6px 10px 8px;gap:6px;flex-shrink:0}
+  padding:6px 10px;gap:6px;flex-shrink:0;align-items:center}
 body.es-horizontal .campo{flex:1 1 120px;min-width:0}
 body.es-horizontal .campo label{color:rgba(255,255,255,.75);font-size:9.5px;margin-bottom:2px}
 body.es-horizontal .campo select{min-width:0;width:100%;padding:6px 8px;font-size:12px}
@@ -108,6 +109,7 @@ body.es-horizontal #leyendaPs{order:3;margin-top:2px}
 </header>
 
 <div class="filtros">
+  <img src="icon-192.png" alt="Psicoluz" class="logo-horizontal">
   <div class="campo">
     <label>Sede</label>
     <select id="selSede" onchange="onSedeChange()">
