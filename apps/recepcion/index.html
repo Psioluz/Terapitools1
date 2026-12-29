@@ -10438,32 +10438,16 @@ async function _marcarAsInterno(sesRef,nuevoEst){
     var progId=s._sb&&s._sb.programa_id;
     var prog=progId&&(DB.programas||[]).find(function(p){return p.id===progId;});
     if(prog&&prog.pago_diferido){
-      
-      
-      
+      // Caso exclusivo: el paciente paga el paquete completo al finalizar
+      // (facilidades de pago), no por sesión - no se bloquea el Asistió
+      // por falta de abono en ninguna sesión intermedia.
     }else if(prog&&prog.nro_sesiones_total>0){
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      var checkpointPendiente=DB.sesiones.filter(function(x){
-        return x._sb&&x._sb.programa_id===progId&&(x.saldo||0)>0&&
-          (x.fecha<s.fecha||(x.fecha===s.fecha&&x.hora<=s.hora));
-      }).sort(function(a,b){return(a.fecha+a.hora).localeCompare(b.fecha+b.hora);})[0];
-      if(checkpointPendiente){
-        showToast('No se puede confirmar "Asistió": '+pac.nombre+' tiene una cuota pendiente de S/'+checkpointPendiente.saldo+' desde la sesión del '+fmtF(checkpointPendiente.fecha)+'. Registra el pago primero en Caja/Pagos.','error');
-        return;
-      }
+      // Pedido explícito: ya no se bloquea "Asistió" en sesiones de
+      // PAQUETE por cuota pendiente (antes sí, comparando contra cada
+      // checkpoint de pago del paquete - ver _checkpointsDePaquete). El
+      // seguimiento de la cuota vencida se sigue viendo en las alertas de
+      // saldo (_saldoAlertaHTML), solo que ya no le impide a la psicóloga
+      // confirmar el servicio prestado.
     }else{
       // Sesión suelta (no paquete): el bloqueo debe mirar ÚNICAMENTE el
       // saldo de ESTA sesión puntual, no la deuda agregada de TODAS las
