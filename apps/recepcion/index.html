@@ -4131,6 +4131,18 @@ function _agPoblarPsicologasFila(row){
 function agOnRowDia(selDia){
   agRefrescarDiasFilas();
   const row=selDia.closest('.ag-terapia-row');
+  // El horario válido cambia por completo según el día (ej. sábado con
+  // horario reducido) - si se arrastra la hora que tenía la fila para el
+  // día anterior, agOnRowPs la "protege" como si siguiera siendo válida
+  // (pensado solo para un cambio de Terapia/Psicóloga sin tocar el día) y
+  // la deja agendada fuera del horario real de quien atienda ese día
+  // (caso real: Lic. Liz Manrique, fila armada para un día de semana a
+  // las 18:30 y luego cambiada a sábado - quedó agendada a esa misma
+  // hora aunque el sábado ella solo atiende hasta la 1:15pm). Al cambiar
+  // el día se limpia la hora para forzar elegir una de nuevo, válida
+  // para el día real.
+  const selHora=row.querySelector('.ag-row-hora');
+  if(selHora)selHora.value='';
   _agPoblarPsicologasFila(row);
 }
 function agOnRowTer(selTer){
