@@ -5320,22 +5320,51 @@ async function _vincularSobrepagoDeOtroPaquete(pacNombre,sede,progIdNuevo){
     if(sobrante<=0)continue;
     let pagosProg=[];
     try{
-      pagosProg=await sbGet('pagos',{programa_id:'eq.'+prog.id,select:'id,monto,fecha,hora'})||[];
+      pagosProg=await sbGet('pagos',{programa_id:'eq.'+prog.id,select:'id,monto,fecha,hora,metodo,concepto,psicologa_nombre,registrado_por,notas,sesion_id'})||[];
     }catch(e){console.error('[sobrepago otro paquete - pagos]',e);continue;}
-    
-    
-    
+    // El pago más RECIENTE es el que más probablemente se coló por error
+    // (el adelanto del paquete nuevo, cobrado mientras el viejo seguía
+    // "activo") - se mueven empezando por ahí hasta cubrir el sobrante.
     pagosProg.sort(function(a,b){return((b.fecha||'')+(b.hora||'')).localeCompare((a.fecha||'')+(a.hora||''));});
     let restante=sobrante;
-    const idsAMover=[];
+    let montoMovido=0;
+    const patchesFila=[];
     for(const p of pagosProg){
       if(restante<=0.004)break;
-      idsAMover.push(p.id);
-      restante=Math.round((restante-(parseFloat(p.monto)||0))*100)/100;
+      const monto=Math.round((parseFloat(p.monto)||0)*100)/100;
+      if(monto<=restante+0.004){
+        // La fila completa cabe dentro de lo que falta por mover - si
+        // tenía sesion_id (de una cuota puntual de ESE paquete viejo), se
+        // suelta al moverse entera: ya no corresponde a ninguna sesión
+        // del paquete nuevo, y dejarla intacta dejaba esa cuota del
+        // paquete viejo "sin respaldo real" pese a que la plata seguía
+        // contándose como suya en el adelanto_acumulado.
+        patchesFila.push(sbPatch('pagos',p.sesion_id?{programa_id:progIdNuevo,sesion_id:null}:{programa_id:progIdNuevo},{id:'eq.'+p.id}));
+        montoMovido=Math.round((montoMovido+monto)*100)/100;
+        restante=Math.round((restante-monto)*100)/100;
+      }else{
+        // La fila NO cabe entera en lo que falta por mover - se PARTE
+        // (mismo patrón que el resto del archivo): el recorte se queda
+        // en el paquete viejo (con su sesion_id intacto, sigue cubriendo
+        // esa cuota puntual) y solo el sobrante real se separa como pago
+        // nuevo, ya atado al paquete nuevo. Antes se movía la fila
+        // ENTERA aunque excediera por mucho lo que de verdad sobraba,
+        // dejando esa cuota del paquete viejo debiendo plata que en los
+        // hechos sí estaba pagada (caso Estefano Yadiel Gonzales: un
+        // sobrante real de apenas S/0.50 se "cubrió" moviendo un pago
+        // entero de S/3, y la cuota de esa sesión del paquete viejo
+        // quedó debiendo S/2.50 que nadie pidió).
+        patchesFila.push(sbPatch('pagos',{monto:Math.round((monto-restante)*100)/100},{id:'eq.'+p.id}));
+        patchesFila.push(sbPost('pagos',{fecha:p.fecha,hora:p.hora,monto:restante,metodo:p.metodo,
+          concepto:p.concepto||'Adelanto de paquete',
+          paciente_nombre:pacNombre,psicologa_nombre:p.psicologa_nombre||'',sede:sede,
+          registrado_por:p.registrado_por||'',notas:p.notas||'',programa_id:progIdNuevo}));
+        montoMovido=Math.round((montoMovido+restante)*100)/100;
+        restante=0;
+      }
     }
-    if(!idsAMover.length)continue;
-    const montoMovido=Math.round((sobrante-Math.max(0,restante))*100)/100;
-    await Promise.all(idsAMover.map(function(id){return sbPatch('pagos',{programa_id:progIdNuevo},{id:'eq.'+id});}));
+    if(!patchesFila.length)continue;
+    await Promise.all(patchesFila);
     const nuevoAdelantoViejo=Math.round(((prog.adelanto_acumulado||0)-montoMovido)*100)/100;
     await sbPatch('programas_paciente',{adelanto_acumulado:nuevoAdelantoViejo,
       saldo:Math.max(0,Math.round(((prog.costo_total||0)-nuevoAdelantoViejo)*100)/100)},{id:'eq.'+prog.id});
