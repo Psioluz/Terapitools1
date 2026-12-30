@@ -8098,19 +8098,19 @@ function editarInsumo(id){
 async function eliminarInsumo(id){
   var i=(DB.insumos||[]).find(function(x){return x.id===id;});if(!i)return;
   if(!await pzConfirm('¿Eliminar "'+i.nombre+'" del inventario?'))return;
-  try{await sbDelete('insumos',{id:'eq.'+id});toast('✅ Eliminado');await cargarDesdeSB();renderInventarioRec();}catch(e){toast('Error: '+e.message,'error');}
+  try{await sbDelete('insumos',{id:'eq.'+id});showToast('✅ Eliminado');await cargarDesdeSB();renderInventarioRec();}catch(e){showToast('Error: '+e.message,'error');}
 }
 async function guardarInsumo(){
   var id=document.getElementById('inId').value;
   var d={nombre:document.getElementById('inNombre').value,sede:DB.sede,categoria:document.getElementById('inCat').value,codigo_activo:document.getElementById('inCodigo').value,unidad:document.getElementById('inUnidad').value,cantidad_actual:parseFloat(document.getElementById('inCant').value)||0,stock_minimo:parseFloat(document.getElementById('inMin').value)||0,precio_unitario:parseFloat(document.getElementById('inPrecio').value)||0,fecha_vencimiento:document.getElementById('inVence').value||null,estado_activo:document.getElementById('inEstado').value||'bueno'};
-  if(!d.nombre){toast('Ingresa el nombre del activo','error');return;}
+  if(!d.nombre){showToast('Ingresa el nombre del activo','error');return;}
   if(!d.codigo_activo)d.codigo_activo=await _buscarOGenerarCodigo(d.categoria,d.nombre);
   try{
-    if(id){await sbPatch('insumos',d,{id:'eq.'+id});toast('✅ Activo actualizado');}
-    else{await sbPost('insumos',d);toast('✅ Activo registrado');}
+    if(id){await sbPatch('insumos',d,{id:'eq.'+id});showToast('✅ Activo actualizado');}
+    else{await sbPost('insumos',d);showToast('✅ Activo registrado');}
     document.getElementById('modalInsumo').classList.remove('open');
     await cargarDesdeSB();renderInventarioRec();
-  }catch(e){toast('Error: '+e.message,'error');}
+  }catch(e){showToast('Error: '+e.message,'error');}
 }
 function _badgeCondicion(e){
   var m={bueno:{t:'🟢 Buen estado',bg:'#dcfce7',c:'#166534'},medio:{t:'🟡 Estado medio',bg:'#fffbeb',c:'#92400e'},malo:{t:'🔴 Mal estado',bg:'#fee2e2',c:'#991b1b'}};
@@ -8360,7 +8360,7 @@ async function cargarSolicitudesWeb(){
 async function atenderSolicitudWeb(id){
   try{
     await sbPatch('solicitudes_web',{estado:'atendida',atendido_por:DB.usuario||''},{id:'eq.'+id});
-    if(typeof toast==='function')toast('✅ Marcada como atendida');
+    showToast('✅ Marcada como atendida');
     cargarSolicitudesWeb();
   }catch(e){await pzAlert('Error: '+e.message);}
 }
