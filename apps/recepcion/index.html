@@ -10761,6 +10761,11 @@ async function _cancelarSesionSueltaInner(sesRef,motivo){
     
     
     await sbPatch('sesiones',{estado:'cancelado',saldo:0,nro_en_paquete:null,notas:notasNuevas},{id:'eq.'+sbId});
+    // Ninguna sesión cancelada debe "retener" un pago: se libera el vínculo
+    // (sesion_id=null) para que quede huérfano y _vincularPagosHuerfanosAPrograma/
+    // _vincularSobrepagoASesionSuelta lo puedan re-aplicar solos a lo próximo
+    // que se le registre a este paciente.
+    await sbPatch('pagos',{sesion_id:null},{sesion_id:'eq.'+sbId}).catch(function(eLib){console.error('[liberar pagos sesión cancelada]',eLib);});
     if(motivo)await sbPost('alertas_log',{tipo:'cancelacion_sesion',sede:DB.sede,mensaje:motivo,paciente_nombre:s.pacNom||''}).catch(function(){});
     s.estado='cancelado';s.saldo=0;s.notas=notasNuevas;
     showToast('✅ Sesión cancelada');
@@ -10788,6 +10793,9 @@ async function _cancelarUnaSesionDePaqueteInner(sesRef,motivo){
   try{
     var notasNuevas=((s.notas||'')+(motivo?' [CANCELADA] Motivo: '+motivo:'')).trim();
     await sbPatch('sesiones',{estado:'cancelado',nro_en_paquete:null,notas:notasNuevas},{id:'eq.'+sbId});
+    // Igual que en cancelarSesionSuelta: liberar cualquier pago vinculado a
+    // esta sesión para que no quede retenido en algo cancelado.
+    await sbPatch('pagos',{sesion_id:null},{sesion_id:'eq.'+sbId}).catch(function(eLib){console.error('[liberar pagos sesión cancelada]',eLib);});
     if(motivo)await sbPost('alertas_log',{tipo:'cancelacion_sesion',sede:DB.sede,mensaje:motivo,paciente_nombre:s.pacNom||''}).catch(function(){});
     s.estado='cancelado';s.notas=notasNuevas;
     showToast('✅ Sesión del paquete cancelada');
@@ -10901,6 +10909,17 @@ async function _cancelarPaqueteInner(programaId,pacienteNombre,motivo){
     
     await sbPatch('sesiones',{estado:'cancelado',saldo:0,nro_en_paquete:null},{programa_id:'eq.'+programaId,estado:'in.(programado,congelado)'});
     await sbPatch('programas_paciente',{estado:'cancelado',saldo:0},{id:'eq.'+programaId});
+    // Ningún paquete cancelado debe retener pagos: se libera el vínculo de
+    // los pagos atados directamente al paquete y de los atados a cualquiera
+    // de sus sesiones ya canceladas, para que queden huérfanos y el sistema
+    // los pueda re-aplicar solo a lo próximo que se le registre al paciente.
+    await sbPatch('pagos',{programa_id:null},{programa_id:'eq.'+programaId}).catch(function(eLib){console.error('[liberar pagos paquete cancelado]',eLib);});
+    try{
+      const sesCanceladasDelPaq=await sbGet('sesiones',{programa_id:'eq.'+programaId,estado:'eq.cancelado',select:'id'})||[];
+      for(const scp of sesCanceladasDelPaq){
+        await sbPatch('pagos',{sesion_id:null},{sesion_id:'eq.'+scp.id}).catch(function(){});
+      }
+    }catch(eLibSes){console.error('[liberar pagos sesiones del paquete cancelado]',eLibSes);}
     if(motivo)await sbPost('alertas_log',{tipo:'cancelacion_paquete',sede:DB.sede,mensaje:motivo,paciente_nombre:pacienteNombre||''}).catch(function(){});
     showToast('✅ Paquete cancelado - horarios liberados');
     await cargarDesdeSB();
