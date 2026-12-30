@@ -8763,22 +8763,20 @@ async function exportarPDF(){
   }
 
   const deudaDelDia=[];
-  const _progsVistosDeuda={};
   ses.filter(function(s){return s.estado!=='cancelado'&&s.estado!=='reprogramado';}).forEach(function(s){
     const pacNombre=s.pacNom||(getPac(s.pacId)&&getPac(s.pacId).nombre)||'-';
+    // Usar el saldo de la propia sesión (la cuota que le toca), no el saldo
+    // total del paquete: un paquete puede tener saldo pendiente a futuro sin
+    // que la cuota de la sesión de hoy esté vencida todavía.
+    const saldoSes=parseFloat(s.saldo)||0;
+    if(saldoSes<=0.004)return;
     if(s.tipo==='paquete'){
       const progId=s._sb&&s._sb.programa_id;
-      if(!progId||_progsVistosDeuda[progId])return;
-      const prog=(DB.programas||[]).find(function(p){return p.id===progId;});
-      const saldoPaq=prog?(parseFloat(prog.saldo)||0):0;
-      if(saldoPaq<=0.004)return;
-      _progsVistosDeuda[progId]=true;
+      const prog=progId&&(DB.programas||[]).find(function(p){return p.id===progId;});
       const conceptos=['Cuota pendiente del paquete'+(prog&&prog.paquete_nombre?' ('+prog.paquete_nombre+')':'')];
       if(s._sb&&s._sb.deuda_aprobado_por&&s._sb.deuda_motivo)conceptos.push('Aprobado por: '+s._sb.deuda_aprobado_por+' - Motivo: '+s._sb.deuda_motivo);
-      deudaDelDia.push({fecha:s.fecha,paciente:pacNombre,monto:saldoPaq,conceptos:conceptos});
+      deudaDelDia.push({fecha:s.fecha,paciente:pacNombre,monto:saldoSes,conceptos:conceptos});
     }else{
-      const saldoSes=parseFloat(s.saldo)||0;
-      if(saldoSes<=0.004)return;
       const conceptos=[(s.terNom||'Sesión suelta')+' pendiente de pago'];
       if(s._sb&&s._sb.deuda_aprobado_por&&s._sb.deuda_motivo)conceptos.push('Aprobado por: '+s._sb.deuda_aprobado_por+' - Motivo: '+s._sb.deuda_motivo);
       deudaDelDia.push({fecha:s.fecha,paciente:pacNombre,monto:saldoSes,conceptos:conceptos});
@@ -10619,17 +10617,19 @@ async function _marcarAsInterno(sesRef,nuevoEst){
       // Caso exclusivo: el paciente paga el paquete completo al finalizar
       // (facilidades de pago), no por sesión - no se bloquea el Asistió
       // por falta de abono en ninguna sesión intermedia.
-    }else if(prog&&prog.nro_sesiones_total>0){
-      var saldoPaq=parseFloat(prog.saldo)||0;
-      if(saldoPaq>0.004){
-        tieneDeuda=true;
-        detalleDeuda='El paquete de '+(s.pacNom||pac.nombre||'este paciente')+' tiene un saldo pendiente de S/'+saldoPaq.toFixed(2)+'.';
-      }
     }else{
+      // Usar el saldo de ESTA sesión (la cuota que le toca según
+      // _checkpointsDePaquete), no el saldo total del paquete: un paquete
+      // puede tener saldo pendiente a futuro sin que la cuota correspondiente
+      // a la sesión de hoy esté vencida todavía (ver caso real: Oliver Silva,
+      // saldo del paquete S/274 pero la cuota recién vence en una sesión
+      // futura - bloquear por el total disparaba el aviso de forma indebida).
       var saldoSes=parseFloat(s.saldo)||0;
       if(saldoSes>0.004){
         tieneDeuda=true;
-        detalleDeuda='Esta sesión tiene un saldo pendiente de S/'+saldoSes.toFixed(2)+'.';
+        detalleDeuda=(prog&&prog.nro_sesiones_total>0)
+          ?('Esta sesión del paquete de '+(s.pacNom||pac.nombre||'este paciente')+' tiene una cuota pendiente de S/'+saldoSes.toFixed(2)+'.')
+          :('Esta sesión tiene un saldo pendiente de S/'+saldoSes.toFixed(2)+'.');
       }
     }
     if(tieneDeuda){
