@@ -4705,6 +4705,18 @@ async function _psOcupadaEnFechaHora(psNombre,fecha,hora){
     return otras.some(function(s){return ESTADOS_NO_OCUPAN.indexOf(s.estado)===-1;});
   }catch(e){console.error('[chequeo disponibilidad multisede]',e);return false;}
 }
+async function _pacienteOcupadoEnFechaHora(pacNombre,fecha,hora,sesionIdExcluir){
+  var ESTADOS_NO_OCUPAN=['cancelado','permiso','reprogramado','congelado'];
+  if(DB.sesiones.some(function(s){return s.pacId===pacNombre&&s.fecha===fecha&&s.hora===hora&&
+    s.id!==sesionIdExcluir&&ESTADOS_NO_OCUPAN.indexOf(s.estado)===-1;}))return true;
+  const pacInfo=DB.pacientes.find(function(p){return p.nombre===pacNombre;});
+  if(!pacInfo||!pacInfo.sedesCompartidas)return false;
+  try{
+    const otras=await sbGet('sesiones',{paciente_nombre:'eq.'+pacNombre,fecha:'eq.'+fecha,hora:'eq.'+hora,
+      select:'id,sede,estado'})||[];
+    return otras.some(function(s){return s.id!==sesionIdExcluir&&ESTADOS_NO_OCUPAN.indexOf(s.estado)===-1;});
+  }catch(e){console.error('[chequeo disponibilidad paciente]',e);return false;}
+}
 async function generarSesionesRecurrentes(o){
   
   
@@ -4726,6 +4738,9 @@ async function generarSesionesRecurrentes(o){
     const fStr=fechaLima(fecha);
     if(await _psOcupadaEnFechaHora(psNombre,fStr,o.hora)){
       saltadas.push(fmtF(fStr)+' (horario ocupado)');continue;
+    }
+    if(await _pacienteOcupadoEnFechaHora(o.pac.nombre,fStr,o.hora)){
+      saltadas.push(fmtF(fStr)+' (paciente ya tiene otra cita esa hora)');continue;
     }
     const nroEnPaq=creadas+1;
     
@@ -6260,6 +6275,9 @@ async function guardarSesion(){
       if(await _psOcupadaEnFechaHora(filaSesion.psicologa,filaSesion.fecha,filaSesion.hora)){
         showToast('⚠️ '+filaSesion.psicologa+' ya tiene una cita el '+filaSesion.fecha+' a las '+filaSesion.hora+' (otra sede). Elige otro horario.','error');return;
       }
+      if(await _pacienteOcupadoEnFechaHora(filaSesion.paciente_nombre,filaSesion.fecha,filaSesion.hora)){
+        showToast('⚠️ '+filaSesion.paciente_nombre+' ya tiene otra cita el '+filaSesion.fecha+' a las '+filaSesion.hora+'. Elige otro horario.','error');return;
+      }
       {const rSes=await sbPost('sesiones',filaSesion);sesionIdCreada=(rSes&&rSes[0]&&rSes[0].id)||null;}
       const progTerminado=nroEnPaq>=totalPaq;
       await Promise.all([
@@ -6293,6 +6311,9 @@ async function guardarSesion(){
           programa_id:prog.id,programa_terapia_id:ptId};
         if(await _psOcupadaEnFechaHora(filaSesion.psicologa,filaSesion.fecha,filaSesion.hora)){
           showToast('⚠️ '+filaSesion.psicologa+' ya tiene una cita el '+filaSesion.fecha+' a las '+filaSesion.hora+' (otra sede). Elige otro horario.','error');return;
+        }
+        if(await _pacienteOcupadoEnFechaHora(filaSesion.paciente_nombre,filaSesion.fecha,filaSesion.hora)){
+          showToast('⚠️ '+filaSesion.paciente_nombre+' ya tiene otra cita el '+filaSesion.fecha+' a las '+filaSesion.hora+'. Elige otro horario.','error');return;
         }
         const rSes=await sbPost('sesiones',filaSesion);
         sesionIdCreada=(rSes&&rSes[0]&&rSes[0].id)||null;
@@ -6350,6 +6371,9 @@ async function guardarSesion(){
         if(progRow&&progRow.id){filaSesion.programa_id=progRow.id;if(ptRow&&ptRow.id)filaSesion.programa_terapia_id=ptRow.id;}
         if(await _psOcupadaEnFechaHora(filaSesion.psicologa,filaSesion.fecha,filaSesion.hora)){
           showToast('⚠️ '+filaSesion.psicologa+' ya tiene una cita el '+filaSesion.fecha+' a las '+filaSesion.hora+' (otra sede). Elige otro horario.','error');return;
+        }
+        if(await _pacienteOcupadoEnFechaHora(filaSesion.paciente_nombre,filaSesion.fecha,filaSesion.hora)){
+          showToast('⚠️ '+filaSesion.paciente_nombre+' ya tiene otra cita el '+filaSesion.fecha+' a las '+filaSesion.hora+'. Elige otro horario.','error');return;
         }
         const rSes=await sbPost('sesiones',filaSesion);
         sesionIdCreada=(rSes&&rSes[0]&&rSes[0].id)||null;
@@ -7915,7 +7939,13 @@ function analizarReasignoPs(){
       '<div style="max-height:280px;overflow:auto;border:1px solid var(--border);border-radius:10px">'+_reasignoConflictos.map(filaConflicto).join('')+'</div>'
       :'');
 }
+let _reasignandoPs=false;
 async function confirmarReasignoPs(){
+  if(_reasignandoPs)return;
+  _reasignandoPs=true;
+  try{await _confirmarReasignoPsInner();}finally{_reasignandoPs=false;}
+}
+async function _confirmarReasignoPsInner(){
   const entranteNombre=document.getElementById('reas-entrante')?.value||'';
   const salienteNombre=document.getElementById('reas-saliente')?.value||'';
   if(!_reasignoCompatibles.length||!entranteNombre)return;
@@ -8148,7 +8178,7 @@ function contarAlertas(){
     const info=_paqInfoPac(p);
     if(info&&info.total-info.hechas<=1)c++;
   });
-  DB.sesiones.filter(s=>s.saldo>0&&s.estado==='programado'&&s.fecha>=hoy).forEach(()=>c++);
+  DB.sesiones.filter(s=>s.saldo>0&&s.estado==='programado'&&s.fecha===hoy).forEach(()=>c++);
   
   
   
@@ -8313,10 +8343,10 @@ function renderAlertas(){
       '<span>🔄 <strong>'+p.nombre+'</strong> - '+(rest===0?'Paquete TERMINADO':'Última sesión')+'  ('+info.hechas+'/'+info.total+')</span>'+
       '<button class="btn btn-primary btn-sm" onclick="renovarPaquete(\''+p.id+'\')">Renovar paquete</button></div>';
   });
-  DB.sesiones.filter(s=>s.saldo>0&&s.estado==='programado'&&s.fecha>=today()).forEach(s=>{
+  DB.sesiones.filter(s=>s.saldo>0&&s.estado==='programado'&&s.fecha===today()).forEach(s=>{
     const pac=getPac(s.pacId);
     h+='<div class="alert al-info" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'+
-      '<span>💰 <strong>'+pac.nombre+'</strong> - Saldo por cobrar: S/'+s.saldo+' - '+fmtF(s.fecha)+' '+s.hora+'</span>'+
+      '<span>💰 <strong>'+pac.nombre+'</strong> - Saldo por cobrar hoy: S/'+s.saldo+' - '+s.hora+'</span>'+
       '<button class="btn btn-primary btn-sm" onclick="abrirPago(\''+s.id+'\')">💰 Cobrar</button></div>';
   });
   const empty='<div style="color:var(--muted);padding:14px;text-align:center">Sin alertas ✅</div>';
@@ -10538,6 +10568,10 @@ async function guardarEditarSesion(){
       var choque=await _psOcupadaEnFechaHora(ps.nombre,fecha,hora);
       if(choque){showToast('La Lic. '+ps.nombre+' ya tiene otra sesión ese día y hora','error');return;}
     }catch(eChoque){console.error('[guardarEditarSesion - choque]',eChoque);}
+    try{
+      var choquePac=await _pacienteOcupadoEnFechaHora(s.pacNom||(getPac(s.pacId)&&getPac(s.pacId).nombre),fecha,hora,sesId);
+      if(choquePac){showToast('El paciente ya tiene otra sesión ese día y hora','error');return;}
+    }catch(eChoquePac){console.error('[guardarEditarSesion - choque paciente]',eChoquePac);}
   }
   // Mismo paquete, misma fecha y hora exactas que otra sesión ya existente
   // = duplicado - no debe poder guardarse.
@@ -10706,7 +10740,13 @@ async function _marcarAsInterno(sesRef,nuevoEst){
 
 
 
+let _cancelandoSesionSuelta=false;
 async function cancelarSesionSuelta(sesRef,motivo){
+  if(_cancelandoSesionSuelta)return;
+  _cancelandoSesionSuelta=true;
+  try{await _cancelarSesionSueltaInner(sesRef,motivo);}finally{_cancelandoSesionSuelta=false;}
+}
+async function _cancelarSesionSueltaInner(sesRef,motivo){
   var s=DB.sesiones.find(function(x){return x.id===sesRef;});
   if(!s){showToast('Sesión no encontrada','error');return;}
   if(s.tipo==='paquete'){showToast('Esta sesión es parte de un paquete - usa "Cancelar paquete"','error');return;}
@@ -10731,7 +10771,13 @@ async function cancelarSesionSuelta(sesRef,motivo){
 
 
 
+let _cancelandoSesionPaquete=false;
 async function cancelarUnaSesionDePaquete(sesRef,motivo){
+  if(_cancelandoSesionPaquete)return;
+  _cancelandoSesionPaquete=true;
+  try{await _cancelarUnaSesionDePaqueteInner(sesRef,motivo);}finally{_cancelandoSesionPaquete=false;}
+}
+async function _cancelarUnaSesionDePaqueteInner(sesRef,motivo){
   var s=DB.sesiones.find(function(x){return x.id===sesRef;});
   if(!s){showToast('Sesión no encontrada','error');return;}
   if(s.tipo!=='paquete'){showToast('Esta sesión no es de paquete - usa "Cancelar sesión"','error');return;}
@@ -10797,7 +10843,13 @@ async function eliminarSesionCancelada(sesId){
 
 
 
+let _congelandoPaquete=false;
 async function congelarPaquete(programaId,pacienteNombre){
+  if(_congelandoPaquete)return;
+  _congelandoPaquete=true;
+  try{await _congelarPaqueteInner(programaId,pacienteNombre);}finally{_congelandoPaquete=false;}
+}
+async function _congelarPaqueteInner(programaId,pacienteNombre){
   if(!programaId){showToast('No se encontró el paquete de este paciente','error');return;}
   const motivo=await pzPrompt('Motivo de la congelación del paquete completo (ej. viaje largo, tratamiento médico...):');
   if(motivo===null)return;
@@ -10830,7 +10882,13 @@ async function congelarPaquete(programaId,pacienteNombre){
 
 
 
+let _cancelandoPaquete=false;
 async function cancelarPaquete(programaId,pacienteNombre,motivo){
+  if(_cancelandoPaquete)return;
+  _cancelandoPaquete=true;
+  try{await _cancelarPaqueteInner(programaId,pacienteNombre,motivo);}finally{_cancelandoPaquete=false;}
+}
+async function _cancelarPaqueteInner(programaId,pacienteNombre,motivo){
   if(!programaId){showToast('No se encontró el paquete de esta sesión','error');return;}
   if(!motivo){if(!await pzConfirm('¿Cancelar TODO el paquete de '+(pacienteNombre||'este paciente')+'? Se cancelan todas sus sesiones futuras pendientes, se liberan esos horarios y se anula el saldo restante del paquete. Esta acción no se puede deshacer.'))return;}
   showToast('⏳ Cancelando paquete...');
