@@ -1383,11 +1383,8 @@ try{
       </div>
       <div class="form-group">
         <label class="form-label">Tipo de Pago</label>
-        <select class="form-control" id="gs-metodo">
-          <option value="Efectivo">💵 Efectivo</option>
-          <option value="Yape">📱 Yape</option>
-          <option value="Plin">📱 Plin</option>
-          <option value="Transferencia">🏦 Transferencia</option>
+        <select class="form-control" id="gs-metodo" disabled>
+          <option value="Yape" selected>📱 Yape</option>
         </select>
       </div>
       <div class="form-group">
@@ -7525,7 +7522,7 @@ async function guardarMetodoPago(){
 function abrirModalGasto(){
   document.getElementById('gs-fecha').value=today();
   document.getElementById('gs-monto').value='';
-  document.getElementById('gs-metodo').value='Efectivo';
+  document.getElementById('gs-metodo').value='Yape';
   document.getElementById('gs-categoria').value='Insumos';
   document.getElementById('gs-motivo').value='';
   openModal('modalGasto');
