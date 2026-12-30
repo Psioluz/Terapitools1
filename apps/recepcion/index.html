@@ -8793,10 +8793,17 @@ async function exportarPDF(){
     if(y+headerH3+10>190){doc.addPage();y=20;}
     doc.setFillColor(127,29,29);doc.roundedRect(M,y,W-M*2,headerH3,2,2,'F');
     doc.setTextColor(255,255,255);doc.setFontSize(10);doc.setFont('helvetica','bold');
-    doc.text('DEUDA PENDIENTE (debido de los ingresos del día)',M+4,y+7.5);
+    doc.text('DEUDA PENDIENTE',M+4,y+7.5);
     doc.setFontSize(8);doc.setFont('helvetica','normal');
     doc.text(deudaDelDia.length+' caso(s) - Total: S/'+totalDeuda.toFixed(2),W-M-4,y+7.5,{align:'right'});
     y+=headerH3+1;
+    doc.setFillColor(243,232,232);doc.rect(M,y,W-M*2,6,'F');
+    doc.setTextColor(127,29,29);doc.setFont('helvetica','bold');doc.setFontSize(6.5);
+    doc.text('FECHA DE COBRO',M+3,y+4);
+    doc.text('PACIENTE',M+28,y+4);
+    doc.text('CONCEPTO',M+100,y+4);
+    doc.text('MONTO',W-M-2,y+4,{align:'right'});
+    y+=6;
     deudaDelDia.forEach(function(d,i){
       doc.setFont('helvetica','normal');doc.setFontSize(7);
       const lineasConcepto=doc.splitTextToSize(d.conceptos.join('  ·  '),W-M*2-130);
@@ -8807,7 +8814,7 @@ async function exportarPDF(){
       doc.setDrawColor(230);doc.line(M,y+rowH3,W-M,y+rowH3);
       doc.setTextColor(127,29,29);doc.setFont('helvetica','bold');doc.setFontSize(8);
       doc.text(fmtF(d.fecha),M+3,y+5);
-      doc.setTextColor(30,30,30);
+      doc.setTextColor(30,30,30);doc.setFont('helvetica','bold');doc.setFontSize(8);
       doc.text(d.paciente.substring(0,30),M+28,y+5);
       doc.setTextColor(80,80,80);doc.setFont('helvetica','normal');doc.setFontSize(7);
       doc.text(lineasConcepto,M+100,y+4.5);
