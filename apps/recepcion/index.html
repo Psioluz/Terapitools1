@@ -9796,6 +9796,7 @@ function exportarFichasHistorialPDF(){
   const pacId=document.getElementById('histPac')?.value||'';
   if(!pacId)return;
   const pac2=getPac(pacId);
+  if(!pac2){showToast('Paciente no encontrado','error');return;}
   const fichasPac=(DB.fichas||[]).filter(function(f){return f.paciente_nombre===pac2.nombre;})
     .sort(function(a,b){return(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||''));});
   if(!fichasPac.length){showToast('Sin fichas registradas para este paciente','error');return;}
@@ -9921,6 +9922,7 @@ function exportarHistorialSesionesPDF(){
   const pacId=document.getElementById('histPac')?.value||'';
   if(!pacId)return;
   const pac2=getPac(pacId);
+  if(!pac2){showToast('Paciente no encontrado','error');return;}
   const tabla=document.querySelector('#histContenido table');
   if(!tabla){showToast('Sin sesiones registradas para este paciente','error');return;}
   const filas=Array.from(tabla.querySelectorAll('tbody tr')).map(function(tr){
@@ -10029,7 +10031,7 @@ function compartirReporteWA(){
   const fecha=document.getElementById('rptFecha')?.value||today();
   const ses=DB.sesiones.filter(s=>s.fecha===fecha);
   const pags=DB.pagos.filter(p=>p.fecha===fecha);
-  const asist=ses.filter(s=>s.estado==='asistio').length;
+  const asist=ses.filter(s=>s.estado==='asistio'||s.estado==='tardanza').length;
   const noAs=ses.filter(s=>s.estado==='noasistio').length;
   const tot=pags.reduce((a,p)=>a+p.monto,0);
   let msg='📊 *REPORTE PSICOLUZ - '+DB.sede+'*\n';
