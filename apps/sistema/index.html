@@ -84,6 +84,73 @@ tr.dirty td{background:#fff7e6}
 </style>
 <script>try{Neutralino.init();Neutralino.events.on("windowClose",function(){Neutralino.app.exit();});}catch(e){console.log("no neutralino")}</script>
 <script>
+(function(){
+  function _pzOverlay(){
+    var ov=document.createElement('div');
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto';
+    return ov;
+  }
+  function _pzBox(){
+    var box=document.createElement('div');
+    box.style.cssText='background:#fff;border-radius:12px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden;font-family:inherit;margin:auto';
+    return box;
+  }
+  function _pzHeader(titulo){
+    return '<div style="background:#4a0e2e;color:#fff;padding:14px 18px;font-weight:800;font-size:15px">'+(titulo||'Psicoluz')+'</div>';
+  }
+  function _pzBtn(txt,primario){
+    return '<button type="button" style="padding:9px 18px;border-radius:8px;border:'+(primario?'none':'1px solid #ddd')+';background:'+(primario?'#e91e8c':'#f3f4f6')+';color:'+(primario?'#fff':'#374151')+';font-weight:700;cursor:pointer;font-size:13.5px">'+txt+'</button>';
+  }
+  window.pzAlert=function(msg,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px;font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5">'+msg+'</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;border-top:1px solid #f0f0f0" data-ok>'+_pzBtn('Aceptar',true)+'</div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      var btnOk=box.querySelector('[data-ok] button');
+      function cerrar(){ov.remove();resolve(true);}
+      btnOk.onclick=cerrar;
+      ov.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Escape')cerrar();});
+      btnOk.focus();
+    });
+  };
+  window.pzConfirm=function(msg,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px;font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5">'+msg+'</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #f0f0f0"><span data-cancel>'+_pzBtn('Cancelar',false)+'</span><span data-ok>'+_pzBtn('Aceptar',true)+'</span></div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      function cerrar(v){ov.remove();resolve(v);}
+      box.querySelector('[data-cancel] button').onclick=function(){cerrar(false);};
+      var btnOk=box.querySelector('[data-ok] button');
+      btnOk.onclick=function(){cerrar(true);};
+      ov.addEventListener('keydown',function(e){if(e.key==='Escape')cerrar(false);});
+      btnOk.focus();
+    });
+  };
+  window.pzPrompt=function(msg,valorIni,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      var idInput='pzp'+Date.now()+Math.floor(Math.random()*1e6);
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px">'+
+          '<div style="font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5;margin-bottom:10px">'+msg+'</div>'+
+          '<input id="'+idInput+'" type="text" value="" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">'+
+        '</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #f0f0f0"><span data-cancel>'+_pzBtn('Cancelar',false)+'</span><span data-ok>'+_pzBtn('Aceptar',true)+'</span></div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      var inp=box.querySelector('#'+idInput);
+      inp.value=valorIni||'';
+      function cerrar(v){ov.remove();resolve(v);}
+      box.querySelector('[data-cancel] button').onclick=function(){cerrar(null);};
+      box.querySelector('[data-ok] button').onclick=function(){cerrar(inp.value);};
+      inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();cerrar(inp.value);}if(e.key==='Escape')cerrar(null);});
+      setTimeout(function(){inp.focus();},30);
+    });
+  };
+})();
 
 
 
@@ -645,8 +712,8 @@ async function doLogin(){
   sbPost('log_accesos',{app:'sistema',usuario:nombreSesion,sede:'Todas'}).catch(function(){});
   initApp();
 }
-function cerrarSesion(){
-  if(!confirm('¿Cerrar sesión?'))return;
+async function cerrarSesion(){
+  if(!await pzConfirm('¿Cerrar sesión?'))return;
   document.getElementById('app').style.display='none';
   document.getElementById('loginScreen').style.display='flex';
   document.getElementById('lPass').value='';
@@ -1437,7 +1504,7 @@ async function tblEliminarFila(tabla,idx,btn){
   const tr=btn?btn.closest('tr'):document.querySelector('tr[data-row="'+idx+'"][data-tabla="'+tabla+'"]');
   const idReal=tr?tr.dataset.id:((_tblRows[tabla]||[])[idx]||{}).id;
   if(idReal===undefined){toast('Esta fila no tiene columna id - no se puede eliminar así','error');return;}
-  if(!confirm('¿Eliminar esta fila de "'+tabla+'"? No se puede deshacer.'))return;
+  if(!await pzConfirm('¿Eliminar esta fila de "'+tabla+'"? No se puede deshacer.'))return;
   try{
     await sbDelete(tabla,{id:'eq.'+idReal});
     toast('✅ Fila eliminada');
@@ -1517,8 +1584,8 @@ async function vaciarRevisar(){
 async function vaciarConfirmar(){
   if(!_vaciarPac||!_vaciarDatos)return;
   const nombre=_vaciarPac;
-  if(!confirm('¿Seguro que quieres borrar TODO lo registrado de "'+nombre+'" (sesiones, paquetes, pagos, precios exclusivos)?\n\nEsto NO se puede deshacer. La ficha del paciente se mantiene.'))return;
-  const escrito=prompt('Para confirmar, escribe exactamente el nombre del paciente:\n"'+nombre+'"');
+  if(!await pzConfirm('¿Seguro que quieres borrar TODO lo registrado de "'+nombre+'" (sesiones, paquetes, pagos, precios exclusivos)?\n\nEsto NO se puede deshacer. La ficha del paciente se mantiene.'))return;
+  const escrito=await pzPrompt('Para confirmar, escribe exactamente el nombre del paciente:\n"'+nombre+'"');
   if(escrito!==nombre){toast('El nombre no coincide - cancelado, no se borró nada','error');return;}
   try{
     
@@ -1587,7 +1654,7 @@ async function elimPaqElegirPac(nombre){
   }catch(e){prevEl.innerHTML='<div style="color:#dc2626">Error: '+e.message+'</div>';}
 }
 async function elimPaqEliminar(programaId,btn){
-  if(!confirm('¿Eliminar este paquete por completo (sus sesiones y filas de terapia)?\n\nLos pagos que tenía vinculados NO se borran - quedan sueltos para volver a usarlos en el paquete nuevo.\n\nEsto no se puede deshacer.'))return;
+  if(!await pzConfirm('¿Eliminar este paquete por completo (sus sesiones y filas de terapia)?\n\nLos pagos que tenía vinculados NO se borran - quedan sueltos para volver a usarlos en el paquete nuevo.\n\nEsto no se puede deshacer.'))return;
   btn.disabled=true;
   try{
     await sbPatch('pagos',{sesion_id:null,programa_id:null},{programa_id:'eq.'+programaId});
@@ -1639,7 +1706,7 @@ async function revertElegirPac(nombre){
   }catch(e){prevEl.innerHTML='<div style="color:#dc2626">Error: '+e.message+'</div>';}
 }
 async function revertSesion(sesionId,btn){
-  if(!confirm('¿Volver esta sesión a "Programado"? No borra nada ni toca pagos - solo cambia el estado.'))return;
+  if(!await pzConfirm('¿Volver esta sesión a "Programado"? No borra nada ni toca pagos - solo cambia el estado.'))return;
   btn.disabled=true;
   try{
     await sbPatch('sesiones',{estado:'programado'},{id:'eq.'+sesionId});
@@ -1738,7 +1805,7 @@ async function recalcRevisar(){
 }
 async function recalcAplicar(){
   if(!_recalcPac||!_recalcDatos)return;
-  if(!confirm('¿Corregir el saldo de '+_recalcPac+' al valor real calculado? Esto solo actualiza los totales (saldo/adelanto) - no toca ninguna sesión ni pago.'))return;
+  if(!await pzConfirm('¿Corregir el saldo de '+_recalcPac+' al valor real calculado? Esto solo actualiza los totales (saldo/adelanto) - no toca ninguna sesión ni pago.'))return;
   try{
     await sbPatch('pacientes',{saldo:_recalcDatos.saldoSueltoReal},{id:'eq.'+_recalcDatos.pacId});
     for(const pr of _recalcDatos.porPrograma){
@@ -1924,7 +1991,7 @@ async function listarArchivos(){
   }catch(e){el.innerHTML='❌ '+e.message;}
 }
 async function borrarArchivo(bucket,path){
-  if(!confirm('¿Eliminar "'+path+'" del bucket "'+bucket+'"? No se puede deshacer.'))return;
+  if(!await pzConfirm('¿Eliminar "'+path+'" del bucket "'+bucket+'"? No se puede deshacer.'))return;
   try{
     const r=await fetch(SBU+'/storage/v1/object/'+bucket+'/'+encodeURIComponent(path),{method:'DELETE',headers:SBH});
     if(!r.ok)throw new Error(await r.text());
@@ -2106,7 +2173,7 @@ async function renderDuplicados(){
   el.innerHTML=h;
 }
 async function borrarDuplicado(tabla,id,btn){
-  if(!confirm('¿Eliminar esta fila de "'+tabla+'"? No se puede deshacer.'))return;
+  if(!await pzConfirm('¿Eliminar esta fila de "'+tabla+'"? No se puede deshacer.'))return;
   try{
     await sbDelete(tabla,{id:'eq.'+id});
     toast('✅ Eliminado');
@@ -2313,7 +2380,7 @@ function trasRevisar(){
 }
 async function trasAplicar(){
   if(!_trasPreview)return;
-  if(!confirm('¿Aplicar el traslado de '+_trasPreview.sesOrigIds.length+' sesión(es) de '+_trasOrig.nombre+' a '+_trasDest.nombre+'?'))return;
+  if(!await pzConfirm('¿Aplicar el traslado de '+_trasPreview.sesOrigIds.length+' sesión(es) de '+_trasOrig.nombre+' a '+_trasDest.nombre+'?'))return;
   try{
     for(const id of _trasPreview.sesOrigIds){
       const ses=_trasOrigSesiones.find(function(s){return s.id===id;});
@@ -2449,7 +2516,7 @@ async function rpAplicar(){
   }else if(tipo==='paquete'){
     nuevoProgId=document.getElementById('rpDestPrograma').value;
   }
-  if(!confirm('¿Reasignar el pago de S/'+_rpSel.monto+' a '+_rpDestPac.nombre+'?'))return;
+  if(!await pzConfirm('¿Reasignar el pago de S/'+_rpSel.monto+' a '+_rpDestPac.nombre+'?'))return;
   const origProgId=_rpSel.programa_id;
   try{
     await sbPatch('pagos',{paciente_nombre:_rpDestPac.nombre,sede:_rpDestPac.sede,sesion_id:nuevoSesionId,programa_id:nuevoProgId},{id:'eq.'+_rpSel.id});
@@ -2538,7 +2605,7 @@ async function dcAplicar(n,saldoPend){
   if(Math.abs(suma-saldoPend)>0.02){toast('La suma de las cuotas (S/'+suma.toFixed(2)+') no coincide con el saldo pendiente (S/'+saldoPend.toFixed(2)+')','error');return;}
   const sesIds=cuotas.map(function(c){return c.sesId;});
   if(new Set(sesIds).size!==sesIds.length){toast('No puedes repetir la misma sesión en dos cuotas','error');return;}
-  if(!confirm('¿Dividir el saldo pendiente de '+_dcPac.nombre+' en '+n+' cuota(s)?'))return;
+  if(!await pzConfirm('¿Dividir el saldo pendiente de '+_dcPac.nombre+' en '+n+' cuota(s)?'))return;
   try{
     for(const c of cuotas){
       await sbPatch('sesiones',{saldo_fijado:true,saldo:c.monto},{id:'eq.'+c.sesId});
@@ -2585,7 +2652,7 @@ async function epElegirPac(nombre,sede){
   }catch(e){el.innerHTML='<div style="color:#dc2626">Error: '+e.message+'</div>';}
 }
 async function epEliminar(p,btn){
-  if(!confirm('¿Eliminar el pago de S/'+p.monto+' ('+(p.concepto||'-')+') del '+fmtFechaSistema(p.fecha)+'? Esto no se puede deshacer.'))return;
+  if(!await pzConfirm('¿Eliminar el pago de S/'+p.monto+' ('+(p.concepto||'-')+') del '+fmtFechaSistema(p.fecha)+'? Esto no se puede deshacer.'))return;
   btn.disabled=true;btn.textContent='⏳...';
   try{
     await sbDelete('pagos',{id:'eq.'+p.id});
@@ -2643,7 +2710,7 @@ async function crAplicar(){
   const concepto=(document.getElementById('crConcepto').value||'').trim();
   if(monto<=0){toast('Indica un monto válido','error');return;}
   if(!concepto){toast('Indica el motivo del crédito','error');return;}
-  if(!confirm('¿Agregar un crédito de S/'+monto+' a '+_crPac.nombre+'?'))return;
+  if(!await pzConfirm('¿Agregar un crédito de S/'+monto+' a '+_crPac.nombre+'?'))return;
   try{
     await sbPost('pagos',{fecha:fecha,hora:horaSistema(),monto:monto,metodo:'Cortesía',concepto:concepto,
       paciente_nombre:_crPac.nombre,sede:_crPac.sede,registrado_por:(SESSION&&SESSION.email)||'sistema',programa_id:_crProg.id});
@@ -2844,7 +2911,7 @@ async function _auditarPaquetesCompletadosMal(){
   return h+'</div>';
 }
 async function auditVolverActivo(programaId,btn){
-  if(!confirm('¿Volver este paquete a "activo"? Esto NO crea ni borra ninguna sesión - solo permite que vuelva a aparecer como paquete activo para poder agendar la sesión que falta.'))return;
+  if(!await pzConfirm('¿Volver este paquete a "activo"? Esto NO crea ni borra ninguna sesión - solo permite que vuelva a aparecer como paquete activo para poder agendar la sesión que falta.'))return;
   try{
     await sbPatch('programas_paciente',{estado:'activo'},{id:'eq.'+programaId});
     toast('✅ Paquete marcado como activo de nuevo');
@@ -2915,7 +2982,7 @@ async function _auditarPaquetesConSesionesDeMas(){
   return h+'</div>';
 }
 async function auditEliminarSesionSobrante(programaId,sesionId,btn){
-  if(!confirm('¿Eliminar la última sesión de este paquete (la más reciente) y renumerar las demás en orden? Primero se verifica que no tenga un pago vinculado.'))return;
+  if(!await pzConfirm('¿Eliminar la última sesión de este paquete (la más reciente) y renumerar las demás en orden? Primero se verifica que no tenga un pago vinculado.'))return;
   btn.disabled=true;
   try{
     const {data:pagosLigados}=await sbGet('pagos',{select:'id',sesion_id:'eq.'+sesionId});

@@ -179,6 +179,73 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <body>
 <script>
+(function(){
+  function _pzOverlay(){
+    var ov=document.createElement('div');
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto';
+    return ov;
+  }
+  function _pzBox(){
+    var box=document.createElement('div');
+    box.style.cssText='background:#fff;border-radius:12px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden;font-family:inherit;margin:auto';
+    return box;
+  }
+  function _pzHeader(titulo){
+    return '<div style="background:#4a0e2e;color:#fff;padding:14px 18px;font-weight:800;font-size:15px">'+(titulo||'Psicoluz')+'</div>';
+  }
+  function _pzBtn(txt,primario){
+    return '<button type="button" style="padding:9px 18px;border-radius:8px;border:'+(primario?'none':'1px solid #ddd')+';background:'+(primario?'#e91e8c':'#f3f4f6')+';color:'+(primario?'#fff':'#374151')+';font-weight:700;cursor:pointer;font-size:13.5px">'+txt+'</button>';
+  }
+  window.pzAlert=function(msg,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px;font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5">'+msg+'</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;border-top:1px solid #f0f0f0" data-ok>'+_pzBtn('Aceptar',true)+'</div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      var btnOk=box.querySelector('[data-ok] button');
+      function cerrar(){ov.remove();resolve(true);}
+      btnOk.onclick=cerrar;
+      ov.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Escape')cerrar();});
+      btnOk.focus();
+    });
+  };
+  window.pzConfirm=function(msg,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px;font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5">'+msg+'</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #f0f0f0"><span data-cancel>'+_pzBtn('Cancelar',false)+'</span><span data-ok>'+_pzBtn('Aceptar',true)+'</span></div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      function cerrar(v){ov.remove();resolve(v);}
+      box.querySelector('[data-cancel] button').onclick=function(){cerrar(false);};
+      var btnOk=box.querySelector('[data-ok] button');
+      btnOk.onclick=function(){cerrar(true);};
+      ov.addEventListener('keydown',function(e){if(e.key==='Escape')cerrar(false);});
+      btnOk.focus();
+    });
+  };
+  window.pzPrompt=function(msg,valorIni,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      var idInput='pzp'+Date.now()+Math.floor(Math.random()*1e6);
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px">'+
+          '<div style="font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5;margin-bottom:10px">'+msg+'</div>'+
+          '<input id="'+idInput+'" type="text" value="" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">'+
+        '</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #f0f0f0"><span data-cancel>'+_pzBtn('Cancelar',false)+'</span><span data-ok>'+_pzBtn('Aceptar',true)+'</span></div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      var inp=box.querySelector('#'+idInput);
+      inp.value=valorIni||'';
+      function cerrar(v){ov.remove();resolve(v);}
+      box.querySelector('[data-cancel] button').onclick=function(){cerrar(null);};
+      box.querySelector('[data-ok] button').onclick=function(){cerrar(inp.value);};
+      inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();cerrar(inp.value);}if(e.key==='Escape')cerrar(null);});
+      setTimeout(function(){inp.focus();},30);
+    });
+  };
+})();
 
 (function(){
   var U='https://uorxwmgaekeeuxeiikkw.supabase.co',K='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVvcnh3bWdhZWtlZXV4ZWlpa2t3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0NzIzOTEsImV4cCI6MjA5OTA0ODM5MX0.BNDw72NubPNHdGqYMLG8cDcOtKecNvBHZcsueCWOwlE';
@@ -1105,7 +1172,7 @@ window.onunhandledrejection = function(e){
   });
 
   
-  window._instalarPWA = function() {
+  window._instalarPWA = async function() {
     if (_deferredPrompt) {
       _deferredPrompt.prompt();
       _deferredPrompt.userChoice.then(result => {
@@ -1121,11 +1188,11 @@ window.onunhandledrejection = function(e){
       const isIOS = /iphone|ipad|ipod/.test(ua);
       const isSamsung = ua.includes('samsungbrowser');
       if (isIOS) {
-        alert('Para instalar en iPhone/iPad:\n\n1. Toca el ícono de compartir \u{1f4e4} en Safari\n2. Desplázate y toca "Añadir a pantalla de inicio"\n3. Toca "Añadir"');
+        await pzAlert('Para instalar en iPhone/iPad:\n\n1. Toca el ícono de compartir \u{1f4e4} en Safari\n2. Desplázate y toca "Añadir a pantalla de inicio"\n3. Toca "Añadir"');
       } else if (isSamsung) {
-        alert('Para instalar en Samsung Internet:\n\n1. Toca el menú ☰ abajo a la derecha\n2. Toca "Añadir página a" → "Pantalla de inicio"');
+        await pzAlert('Para instalar en Samsung Internet:\n\n1. Toca el menú ☰ abajo a la derecha\n2. Toca "Añadir página a" → "Pantalla de inicio"');
       } else {
-        alert('Para instalar en Chrome Android:\n\n1. Toca el menú ⋮ arriba a la derecha\n2. Toca "Añadir a pantalla de inicio" o "Instalar app"\n3. Confirma tocando "Instalar"');
+        await pzAlert('Para instalar en Chrome Android:\n\n1. Toca el menú ⋮ arriba a la derecha\n2. Toca "Añadir a pantalla de inicio" o "Instalar app"\n3. Confirma tocando "Instalar"');
       }
     }
   };
@@ -1213,14 +1280,14 @@ self.addEventListener('fetch',e=>{
     localStorage.setItem('psicoluz_pwa_ok','1');
     toast && toast('✅ App instalada correctamente','ok');
   });
-  window._instalar=function(){
+  window._instalar=async function(){
     if(_dp){_dp.prompt();_dp.userChoice.then(()=>{_dp=null;});}
     else{
       const ua=navigator.userAgent.toLowerCase();
       if(ua.includes('iphone')||ua.includes('ipad'))
-        alert('iPhone/iPad:\n\n1. Toca el botón de compartir (↑) en la barra de Safari\n2. Desplázate y toca "Añadir a pantalla de inicio"\n3. Toca "Añadir"');
+        await pzAlert('iPhone/iPad:\n\n1. Toca el botón de compartir (↑) en la barra de Safari\n2. Desplázate y toca "Añadir a pantalla de inicio"\n3. Toca "Añadir"');
       else
-        alert('Android Chrome:\n\n1. Toca el menú ⋮ (3 puntos) arriba a la derecha\n2. Toca "Añadir a pantalla de inicio" o "Instalar app"\n3. Confirma');
+        await pzAlert('Android Chrome:\n\n1. Toca el menú ⋮ (3 puntos) arriba a la derecha\n2. Toca "Añadir a pantalla de inicio" o "Instalar app"\n3. Confirma');
     }
   };
 })();

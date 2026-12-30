@@ -61,6 +61,73 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 </style>
 <script>try{Neutralino.init();Neutralino.events.on("windowClose",function(){Neutralino.app.exit();});}catch(e){console.log("no neutralino")}</script>
 <script>
+(function(){
+  function _pzOverlay(){
+    var ov=document.createElement('div');
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto';
+    return ov;
+  }
+  function _pzBox(){
+    var box=document.createElement('div');
+    box.style.cssText='background:#fff;border-radius:12px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden;font-family:inherit;margin:auto';
+    return box;
+  }
+  function _pzHeader(titulo){
+    return '<div style="background:#4a0e2e;color:#fff;padding:14px 18px;font-weight:800;font-size:15px">'+(titulo||'Psicoluz')+'</div>';
+  }
+  function _pzBtn(txt,primario){
+    return '<button type="button" style="padding:9px 18px;border-radius:8px;border:'+(primario?'none':'1px solid #ddd')+';background:'+(primario?'#e91e8c':'#f3f4f6')+';color:'+(primario?'#fff':'#374151')+';font-weight:700;cursor:pointer;font-size:13.5px">'+txt+'</button>';
+  }
+  window.pzAlert=function(msg,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px;font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5">'+msg+'</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;border-top:1px solid #f0f0f0" data-ok>'+_pzBtn('Aceptar',true)+'</div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      var btnOk=box.querySelector('[data-ok] button');
+      function cerrar(){ov.remove();resolve(true);}
+      btnOk.onclick=cerrar;
+      ov.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Escape')cerrar();});
+      btnOk.focus();
+    });
+  };
+  window.pzConfirm=function(msg,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px;font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5">'+msg+'</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #f0f0f0"><span data-cancel>'+_pzBtn('Cancelar',false)+'</span><span data-ok>'+_pzBtn('Aceptar',true)+'</span></div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      function cerrar(v){ov.remove();resolve(v);}
+      box.querySelector('[data-cancel] button').onclick=function(){cerrar(false);};
+      var btnOk=box.querySelector('[data-ok] button');
+      btnOk.onclick=function(){cerrar(true);};
+      ov.addEventListener('keydown',function(e){if(e.key==='Escape')cerrar(false);});
+      btnOk.focus();
+    });
+  };
+  window.pzPrompt=function(msg,valorIni,titulo){
+    return new Promise(function(resolve){
+      var ov=_pzOverlay(),box=_pzBox();
+      var idInput='pzp'+Date.now()+Math.floor(Math.random()*1e6);
+      box.innerHTML=_pzHeader(titulo)+
+        '<div style="padding:18px">'+
+          '<div style="font-size:14px;color:#1f2937;white-space:pre-wrap;line-height:1.5;margin-bottom:10px">'+msg+'</div>'+
+          '<input id="'+idInput+'" type="text" value="" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">'+
+        '</div>'+
+        '<div style="padding:12px 18px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #f0f0f0"><span data-cancel>'+_pzBtn('Cancelar',false)+'</span><span data-ok>'+_pzBtn('Aceptar',true)+'</span></div>';
+      ov.appendChild(box);document.body.appendChild(ov);
+      var inp=box.querySelector('#'+idInput);
+      inp.value=valorIni||'';
+      function cerrar(v){ov.remove();resolve(v);}
+      box.querySelector('[data-cancel] button').onclick=function(){cerrar(null);};
+      box.querySelector('[data-ok] button').onclick=function(){cerrar(inp.value);};
+      inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();cerrar(inp.value);}if(e.key==='Escape')cerrar(null);});
+      setTimeout(function(){inp.focus();},30);
+    });
+  };
+})();
 
 
 
@@ -983,7 +1050,7 @@ async function guardarContrato(){
   }catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarContrato(id){
-  if(!confirm('¿Eliminar este contrato? El estado volverá a "sin documento cargado".'))return;
+  if(!await pzConfirm('¿Eliminar este contrato? El estado volverá a "sin documento cargado".'))return;
   try{
     await sbDelete('contratos',{id:'eq.'+id});
     toast('✅ Contrato eliminado');
@@ -1028,7 +1095,7 @@ async function toggleComunicado(id,activo){
   try{await sbPatch('comunicados',{activo:activo},{id:'eq.'+id});toast(activo?'✅ Comunicado activado':'⏸ Comunicado pausado');await renderComunicados();}catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarComunicado(id){
-  if(!confirm('¿Eliminar este comunicado?'))return;
+  if(!await pzConfirm('¿Eliminar este comunicado?'))return;
   try{await sbDelete('comunicados',{id:'eq.'+id});toast('✅ Comunicado eliminado');await renderComunicados();}catch(e){toast('Error: '+e.message,'error');}
 }
 
@@ -1304,7 +1371,7 @@ async function toggleAplicarDescuento(nombre,sede,sueldo,aplicar){
 
 
 async function marcarHonorarioPagado(tabla,nombre,rol,sede,base,descuento,bonos,total,otroDescuento,otroDescuentoMotivo){
-  if(!confirm('¿Confirmas que ya se le pagó a '+nombre+' S/'+total.toFixed(2)+' este mes? Esto lo va a sumar a Gastos de la sede.'))return;
+  if(!await pzConfirm('¿Confirmas que ya se le pagó a '+nombre+' S/'+total.toFixed(2)+' este mes? Esto lo va a sumar a Gastos de la sede.'))return;
   try{
     var mes=mesY();
     var hon=D.honorarios.find(function(h){return h.psicologa_nombre===nombre;});
@@ -1537,7 +1604,7 @@ function editarInsumo(id){
 }
 async function eliminarInsumo(id){
   var i=D.insumos.find(function(x){return x.id===id;});if(!i)return;
-  if(!confirm('¿Eliminar "'+i.nombre+'" del inventario de esta sede?'))return;
+  if(!await pzConfirm('¿Eliminar "'+i.nombre+'" del inventario de esta sede?'))return;
   try{await sbDelete('insumos',{id:'eq.'+id});toast('✅ Eliminado');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 function renderInventario(){
@@ -1583,11 +1650,11 @@ function renderPersonal(){
 
 
 async function liberarDispositivo(id){
-  if(!confirm('¿Liberar los dispositivos registrados de esta psicóloga? Podrá volver a iniciar sesión desde cualquier celular/laptop la próxima vez (hasta 2 de nuevo).'))return;
+  if(!await pzConfirm('¿Liberar los dispositivos registrados de esta psicóloga? Podrá volver a iniciar sesión desde cualquier celular/laptop la próxima vez (hasta 2 de nuevo).'))return;
   try{await sbPatch('psicologas',{device_id:null,device_id_2:null},{id:'eq.'+id});toast('✅ Dispositivos liberados');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 async function cesarPersonal(tabla,id){
-  if(!confirm('¿Confirmas cesar a esta persona?'))return;
+  if(!await pzConfirm('¿Confirmas cesar a esta persona?'))return;
   try{await sbPatch(tabla,{estado:'cesada'},{id:'eq.'+id});toast('✅ Personal cesado');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 function abrirModalPsicologa(tabla){
@@ -1763,7 +1830,7 @@ async function guardarAcceso(){
   }catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarAcceso(tabla,id){
-  if(!confirm('¿Eliminar este acceso? La persona ya no podrá iniciar sesión.'))return;
+  if(!await pzConfirm('¿Eliminar este acceso? La persona ya no podrá iniciar sesión.'))return;
   try{await sbDelete(tabla,{id:'eq.'+id});toast('✅ Acceso eliminado');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 
@@ -1814,7 +1881,7 @@ async function guardarFeriado(){
   }catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarFeriado(id){
-  if(!confirm('¿Eliminar este feriado?'))return;
+  if(!await pzConfirm('¿Eliminar este feriado?'))return;
   try{await sbDelete('feriados',{id:'eq.'+id});toast('✅ Feriado eliminado');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 
@@ -2114,7 +2181,7 @@ async function guardarTerapiaAdm(){
   }catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarTerapiaAdm(id){
-  if(!confirm('¿Eliminar este tipo de terapia?'))return;
+  if(!await pzConfirm('¿Eliminar este tipo de terapia?'))return;
   try{await sbDelete('terapias',{id:'eq.'+id});toast('✅ Terapia eliminada');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 
@@ -2222,7 +2289,7 @@ async function guardarTarifa(){
   }catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarTarifa(id){
-  if(!confirm('¿Eliminar esta tarifa?'))return;
+  if(!await pzConfirm('¿Eliminar esta tarifa?'))return;
   try{await sbDelete('tarifas_sede',{id:'eq.'+id});toast('✅ Eliminada');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 function renderOfertas(){
@@ -2277,7 +2344,7 @@ async function guardarOferta(){
   }catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarOferta(id){
-  if(!confirm('¿Eliminar esta oferta?'))return;
+  if(!await pzConfirm('¿Eliminar esta oferta?'))return;
   try{await sbDelete('ofertas_especiales',{id:'eq.'+id});toast('✅ Eliminada');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 function abrirModalPrecio(){
@@ -2454,7 +2521,7 @@ async function guardarPrecioEsp(){
   }catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarPrecioEsp(id){
-  if(!confirm('¿Eliminar este precio especial?'))return;
+  if(!await pzConfirm('¿Eliminar este precio especial?'))return;
   try{await sbDelete('precio_paciente',{id:'eq.'+id});toast('✅ Eliminado');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 
@@ -2579,7 +2646,7 @@ function renderAlquiler(){
 
 async function marcarRecurrentePagado(id){
   var r=(D.pagosRecurrentes||[]).find(function(x){return String(x.id)===String(id);});if(!r)return;
-  if(!confirm('¿Confirmas el pago de "'+r.concepto+'" por S/'+(r.monto||0).toFixed(2)+'? Se va a registrar como gasto del mes.'))return;
+  if(!await pzConfirm('¿Confirmas el pago de "'+r.concepto+'" por S/'+(r.monto||0).toFixed(2)+'? Se va a registrar como gasto del mes.'))return;
   try{
     await sbPost('gastos',{fecha:today(),sede:r.sede||D.sede,categoria:'Pago fijo',concepto:r.concepto,monto:r.monto||0,registrado_por:ADM.nombre});
     toast('✅ Pago registrado en Gastos');
@@ -2611,7 +2678,7 @@ async function guardarRecurrente(){
   try{await sbPost('pagos_recurrentes',d);document.getElementById('modalRecurrente').classList.remove('open');toast('✅ Pago fijo registrado');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 async function eliminarRecurrente(id){
-  if(!confirm('¿Eliminar este pago fijo?'))return;
+  if(!await pzConfirm('¿Eliminar este pago fijo?'))return;
   try{await sbDelete('pagos_recurrentes',{id:'eq.'+id});toast('✅ Eliminado');await recargar();}catch(e){toast('Error: '+e.message,'error');}
 }
 
