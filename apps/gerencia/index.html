@@ -493,6 +493,7 @@ select.fsel{
     <div class="ger-nav-item" id="gnav-tAlertas" onclick="goTab('tAlertas',this)">🔔 Alertas <span class="nav-badge" id="alertaBadge" style="display:none"></span></div>
     <div class="ger-nav-item" id="gnav-tAuditSede" onclick="goTab('tAuditSede',this);if(typeof renderAuditSede==='function')renderAuditSede()">🔍 Auditoría de Sede</div>
     <div class="ger-nav-item" id="gnav-tCajaVerif" onclick="goTab('tCajaVerif',this);if(typeof renderVerifCaja==='function')renderVerifCaja()">🧾 Verificación de Caja</div>
+    <div class="ger-nav-item" id="gnav-tProductividad" onclick="goTab('tProductividad',this);if(typeof renderProductividadSedes==='function')renderProductividadSedes()">📊 Productividad</div>
     <div class="ger-nav-item" id="gnav-tPagos" onclick="goTab('tPagos',this);if(typeof renderCalendarioPagos==='function')renderCalendarioPagos('calendarioPagosContainer');if(typeof renderPagosRecurrentesLista==='function')renderPagosRecurrentesLista()">📅 Calendario</div>
     <div class="ger-nav-item" id="gnav-tCumple" onclick="goTab('tCumple',this);if(typeof renderCumple==='function')renderCumple('listCumple2')">🎂 Cumpleaños</div>
     <div class="ger-nav-item" id="gnav-tChat" onclick="goTab('tChat',this);abrirChatGer()">💬 Chat <span id="chatBadgeGer" style="display:none;background:#e91e8c;color:#fff;border-radius:10px;font-size:9px;padding:1px 5px;font-weight:800;margin-left:4px"></span></div>
@@ -914,6 +915,29 @@ select.fsel{
       <tbody id="tblCajaVerifBody"></tbody>
       <tfoot id="tblCajaVerifFoot"></tfoot></table>
     </div>
+  </div>
+</div>
+
+
+<div class="page" id="tProductividad" style="padding:14px">
+  <div class="card" style="margin-bottom:14px">
+    <div class="ch"><div class="ct">📊 Productividad de Licenciadas por Sede</div></div>
+    <div style="padding:16px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+      <div>
+        <label style="display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">Desde</label>
+        <input type="date" id="prodDesde" class="fsel" style="padding:8px 10px" onchange="_renderProductividadPreview()">
+      </div>
+      <div>
+        <label style="display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">Hasta</label>
+        <input type="date" id="prodHasta" class="fsel" style="padding:8px 10px" onchange="_renderProductividadPreview()">
+      </div>
+      <button onclick="_renderProductividadPreview()" style="padding:9px 18px;background:var(--acc);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer">🔍 Buscar</button>
+      <button onclick="exportarProductividadPDF()" style="border:1px solid var(--border);background:#fff;border-radius:8px;padding:9px 18px;font-weight:800;cursor:pointer">📄 Exportar PDF</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ch"><div class="ct">Vista previa</div></div>
+    <div class="cb" style="overflow-x:auto" id="prodPreviewCont"></div>
   </div>
 </div>
 
@@ -2971,6 +2995,185 @@ async function exportarCajaPDF(){
 }
 
 
+// Informe de Atención por Sede: productividad de las licenciadas activas,
+// mismo cálculo y formato que el informe que se arma manualmente cada tanto
+// (pacientes/sesiones/consultas atendidas y conversión de consulta a
+// sesión/paquete), pero con selector de fecha propio y sin depender del
+// filtro general de mes/sede - abarca todas las sedes a la vez.
+var PROD_TIPOS_SESION=['paquete','Sesión','Evaluación','exclusivo'];
+var PROD_TIPOS_CONSULTA=['Consulta','Campaña'];
+function _rosterActivoPorSede(){
+  var map={};
+  (G.psicologas||[]).forEach(function(p){
+    if(p.estado!=='activa')return;
+    if((p.nombre||'').indexOf('Dr. Daniel Ramos Fuentes')===0)return;
+    var sd=p.sede||p._sede||'';
+    if(!sd)return;
+    (map[sd]=map[sd]||[]).push(p.nombre);
+  });
+  return map;
+}
+function _prodSeQuedaronDe(consultasAsistidas){
+  var primeraPorPac={};
+  consultasAsistidas.forEach(function(s){
+    if(!primeraPorPac[s.paciente_nombre]||s.fecha<primeraPorPac[s.paciente_nombre])primeraPorPac[s.paciente_nombre]=s.fecha;
+  });
+  var n=0;
+  Object.keys(primeraPorPac).forEach(function(pac){
+    var fc=primeraPorPac[pac];
+    var siguio=(G.sesiones||[]).some(function(s2){
+      return s2.paciente_nombre===pac&&(s2.tipo==='paquete'||s2.tipo==='Sesión')&&s2.estado!=='cancelado'&&s2.fecha>fc;
+    });
+    if(siguio)n++;
+  });
+  return n;
+}
+function _calcFilaProductividad(nombrePs,sede,desde,hasta){
+  var ses=(G.sesiones||[]).filter(function(s){
+    return s.psicologa===nombrePs&&(s.sede||s._sede||'')===sede&&s.fecha&&s.fecha>=desde&&s.fecha<=hasta;
+  });
+  var pacSet={},conPaqueteSet={},sueltaSet={};
+  ses.forEach(function(s){
+    if(s.estado!=='asistio')return;
+    if(PROD_TIPOS_SESION.indexOf(s.tipo)>-1||PROD_TIPOS_CONSULTA.indexOf(s.tipo)>-1)pacSet[s.paciente_nombre]=true;
+    if(s.tipo==='paquete')conPaqueteSet[s.paciente_nombre]=true;
+    if(s.tipo==='Sesión')sueltaSet[s.paciente_nombre]=true;
+  });
+  var sesionesAtendidas=ses.filter(function(s){return s.estado==='asistio'&&PROD_TIPOS_SESION.indexOf(s.tipo)>-1;}).length;
+  var consultasAsistidas=ses.filter(function(s){return s.estado==='asistio'&&PROD_TIPOS_CONSULTA.indexOf(s.tipo)>-1;});
+  return{nombre:nombrePs,pacientes:Object.keys(pacSet).length,sesiones:sesionesAtendidas,
+    conPaquete:Object.keys(conPaqueteSet).length,suelta:Object.keys(sueltaSet).length,
+    consultas:consultasAsistidas.length,seQuedaron:_prodSeQuedaronDe(consultasAsistidas)};
+}
+function _calcTotalSedeProductividad(nombresPs,sede,desde,hasta){
+  var ses=(G.sesiones||[]).filter(function(s){
+    return nombresPs.indexOf(s.psicologa)>-1&&(s.sede||s._sede||'')===sede&&s.fecha&&s.fecha>=desde&&s.fecha<=hasta;
+  });
+  var pacSet={},conPaqueteSet={},sueltaSet={};
+  ses.forEach(function(s){
+    if(s.estado!=='asistio')return;
+    if(PROD_TIPOS_SESION.indexOf(s.tipo)>-1||PROD_TIPOS_CONSULTA.indexOf(s.tipo)>-1)pacSet[s.paciente_nombre]=true;
+    if(s.tipo==='paquete')conPaqueteSet[s.paciente_nombre]=true;
+    if(s.tipo==='Sesión')sueltaSet[s.paciente_nombre]=true;
+  });
+  var sesionesAtendidas=ses.filter(function(s){return s.estado==='asistio'&&PROD_TIPOS_SESION.indexOf(s.tipo)>-1;}).length;
+  var consultasAsistidas=ses.filter(function(s){return s.estado==='asistio'&&PROD_TIPOS_CONSULTA.indexOf(s.tipo)>-1;});
+  return{pacientes:Object.keys(pacSet).length,sesiones:sesionesAtendidas,conPaquete:Object.keys(conPaqueteSet).length,
+    suelta:Object.keys(sueltaSet).length,consultas:consultasAsistidas.length,seQuedaron:_prodSeQuedaronDe(consultasAsistidas)};
+}
+function _prepProductividadSedes(){
+  var desde=document.getElementById('prodDesde')?document.getElementById('prodDesde').value:'';
+  var hasta=document.getElementById('prodHasta')?document.getElementById('prodHasta').value:'';
+  if(!desde||!hasta)return null;
+  var roster=_rosterActivoPorSede();
+  var sedes=Object.keys(roster).sort();
+  var resultado=sedes.map(function(sede){
+    var nombres=roster[sede].slice().sort();
+    var filas=nombres.map(function(nombre){return _calcFilaProductividad(nombre,sede,desde,hasta);});
+    return{sede:sede,filas:filas,total:_calcTotalSedeProductividad(nombres,sede,desde,hasta)};
+  });
+  return{desde:desde,hasta:hasta,sedes:resultado};
+}
+function renderProductividadSedes(){
+  var elD=document.getElementById('prodDesde'),elH=document.getElementById('prodHasta');
+  var hoy=new Date(_limaMs());
+  if(elD&&!elD.value)elD.value=hoy.getUTCFullYear()+'-'+String(hoy.getUTCMonth()+1).padStart(2,'0')+'-01';
+  if(elH&&!elH.value)elH.value=hoy.getUTCFullYear()+'-'+String(hoy.getUTCMonth()+1).padStart(2,'0')+'-'+String(hoy.getUTCDate()).padStart(2,'0');
+  _renderProductividadPreview();
+}
+function _renderProductividadPreview(){
+  var cont=document.getElementById('prodPreviewCont');
+  if(!cont)return;
+  var data=_prepProductividadSedes();
+  if(!data){cont.innerHTML='<div style="padding:20px;color:var(--muted)">Elige un rango de fechas.</div>';return;}
+  if(!data.sedes.length){cont.innerHTML='<div style="padding:20px;color:var(--muted)">No hay licenciadas activas registradas.</div>';return;}
+  var thStyle='padding:6px;font-size:11px';
+  var h='';
+  data.sedes.forEach(function(s){
+    h+='<h3 style="color:#c2185b;margin:16px 0 8px">Sede '+s.sede+'</h3>';
+    h+='<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:6px"><thead><tr style="background:#4a0e2e;color:#fff">'+
+      '<th style="text-align:left;'+thStyle+'">Psicóloga</th><th style="'+thStyle+'">Pacientes atendidos</th>'+
+      '<th style="'+thStyle+'">Sesiones atendidas</th><th style="'+thStyle+'">Con paquete</th>'+
+      '<th style="'+thStyle+'">Sesión suelta</th><th style="'+thStyle+'">Consultas atendidas</th>'+
+      '<th style="'+thStyle+'">De esas consultas,<br>se quedaron</th></tr></thead><tbody>';
+    s.filas.forEach(function(f,i){
+      h+='<tr style="background:'+(i%2?'#fdf2f6':'#fff')+';border-top:1px solid var(--border)"><td style="padding:6px">'+f.nombre+'</td>'+
+        '<td style="text-align:center;padding:6px">'+f.pacientes+'</td><td style="text-align:center;padding:6px">'+f.sesiones+'</td>'+
+        '<td style="text-align:center;padding:6px">'+f.conPaquete+'</td><td style="text-align:center;padding:6px">'+f.suelta+'</td>'+
+        '<td style="text-align:center;padding:6px">'+f.consultas+'</td><td style="text-align:center;padding:6px">'+f.seQuedaron+'</td></tr>';
+    });
+    h+='<tr style="background:#f1dbe5;font-weight:800;border-top:1px solid var(--border)"><td style="padding:6px">Total sede (único)</td>'+
+      '<td style="text-align:center;padding:6px">'+s.total.pacientes+'</td><td style="text-align:center;padding:6px">'+s.total.sesiones+'</td>'+
+      '<td style="text-align:center;padding:6px">'+s.total.conPaquete+'</td><td style="text-align:center;padding:6px">'+s.total.suelta+'</td>'+
+      '<td style="text-align:center;padding:6px">'+s.total.consultas+'</td><td style="text-align:center;padding:6px">'+s.total.seQuedaron+'</td></tr>';
+    h+='</tbody></table>';
+  });
+  cont.innerHTML=h;
+}
+async function exportarProductividadPDF(){
+  var data=_prepProductividadSedes();
+  if(!data){await pzAlert('Elige un rango de fechas.');return;}
+  if(!data.sedes.length){await pzAlert('No hay licenciadas activas registradas.');return;}
+  _cargarLibsPDF(function(){
+    try{
+      var jsPDF=window.jspdf.jsPDF;
+      var doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+      var W=297,M=12,y=16;
+      doc.setFillColor(74,14,46);doc.rect(0,0,W,18,'F');
+      doc.setTextColor(255,255,255);doc.setFontSize(14);doc.setFont('helvetica','bold');
+      doc.text('Informe de Atención por Sede',M,11);
+      doc.setFillColor(233,30,140);doc.rect(0,18,W,2,'F');
+      doc.setTextColor(30,41,59);doc.setFontSize(10);doc.setFont('helvetica','normal');
+      y=27;
+      doc.text('Período: '+fmtF(data.desde)+' al '+fmtF(data.hasta),M,y);y+=6;
+      doc.setFontSize(8.5);
+      [
+        'Incluye únicamente psicólogas con estado activa a la fecha del informe. No incluye al Dr. Daniel Ramos Fuentes.',
+        'No se incluyen en ningún conteo las atenciones de tipo Informe, Constancia ni llamada a profesora, por ser trámites administrativos y no una atención directa al paciente.'
+      ].forEach(function(t){
+        var lines=doc.splitTextToSize(t,W-2*M);
+        doc.text(lines,M,y);y+=lines.length*3.6+1.5;
+      });
+      y+=2;
+      data.sedes.forEach(function(s){
+        if(y>170){doc.addPage('a4','landscape');y=16;}
+        doc.setTextColor(194,24,91);doc.setFontSize(12);doc.setFont('helvetica','bold');
+        doc.text('Sede '+s.sede,M,y);y+=2;
+        var body=s.filas.map(function(f){return[f.nombre,f.pacientes,f.sesiones,f.conPaquete,f.suelta,f.consultas,f.seQuedaron];});
+        body.push(['Total sede (único)',s.total.pacientes,s.total.sesiones,s.total.conPaquete,s.total.suelta,s.total.consultas,s.total.seQuedaron]);
+        doc.autoTable({startY:y+2,margin:{left:M,right:M},
+          head:[['Psicóloga','Pacientes\natendidos','Sesiones\natendidas','Con\npaquete','Sesión\nsuelta','Consultas\natendidas','De esas consultas,\nse quedaron']],
+          body:body,
+          headStyles:{fillColor:[74,14,46],textColor:255,fontStyle:'bold',fontSize:8.5,halign:'center'},
+          bodyStyles:{fontSize:9,halign:'center'},
+          columnStyles:{0:{halign:'left',fontStyle:'bold'}},
+          alternateRowStyles:{fillColor:[253,242,246]},
+          didParseCell:function(dt){if(dt.row.index===body.length-1&&dt.section==='body'){dt.cell.styles.fillColor=[241,219,229];dt.cell.styles.textColor=[74,14,46];dt.cell.styles.fontStyle='bold';}}
+        });
+        y=doc.lastAutoTable.finalY+10;
+      });
+      if(y>150){doc.addPage('a4','landscape');y=16;}
+      doc.setTextColor(194,24,91);doc.setFontSize(12);doc.setFont('helvetica','bold');
+      doc.text('Cómo se calculó cada columna',M,y);y+=6;
+      doc.setTextColor(30,41,59);doc.setFontSize(8.5);doc.setFont('helvetica','normal');
+      [
+        'Pacientes atendidos: pacientes distintos con al menos una sesión o consulta marcada como Asistió en el período (no cuenta Informe, Constancia ni llamada a profesora).',
+        'Sesiones atendidas: total de atenciones de tipo Paquete, Sesión suelta, Evaluación o exclusivo marcadas como Asistió.',
+        'Con paquete / Sesión suelta: de los pacientes atendidos, cuántos tuvieron alguna sesión de un paquete contratado y cuántos tomaron sesión suelta. Un paciente con los dos tipos se cuenta en ambas columnas.',
+        'Consultas atendidas: total de atenciones de tipo Consulta (pagada) o Campaña marcadas como Asistió.',
+        'De esas consultas, se quedaron: de los pacientes que tuvieron una consulta (pagada o de campaña), cuántos tienen registrada después una sesión suelta o un paquete, ya sea programado o ya atendido. No cuenta si esa sesión o paquete fue cancelado.',
+        'Total sede (único): pacientes, sesiones y consultas únicas de toda la sede, no es la suma de las filas, porque un mismo paciente pudo ser visto por más de una psicóloga.'
+      ].forEach(function(t){
+        var lines=doc.splitTextToSize('• '+t,W-2*M);
+        if(y+lines.length*3.6>190){doc.addPage('a4','landscape');y=16;}
+        doc.text(lines,M,y);y+=lines.length*3.6+1.5;
+      });
+      guardarPDF(doc,'Informe_Atencion_por_Sede_'+data.desde+'_a_'+data.hasta+'.pdf');
+    }catch(e){console.error('[exportarProductividadPDF]',e);pzAlert('Error al generar el PDF: '+e.message);}
+  });
+}
+
+
 function _badgeCondicion(e){
   var m={bueno:{t:'🟢 Buen estado',bg:'#dcfce7',c:'#166534'},medio:{t:'🟡 Estado medio',bg:'#fffbeb',c:'#92400e'},malo:{t:'🔴 Mal estado',bg:'#fee2e2',c:'#991b1b'}};
   var x=m[e]||m.bueno;
@@ -3882,7 +4085,7 @@ function goTab(id,btn){
   
   
   var fb=document.querySelector('.filtros-bar');
-  if(fb)fb.style.display=(id==='tAgenda'||id==='tCajaVerif'||id==='tChat'||id==='tInventario'||id==='tAsistente')?'none':'';
+  if(fb)fb.style.display=(id==='tAgenda'||id==='tCajaVerif'||id==='tChat'||id==='tInventario'||id==='tAsistente'||id==='tProductividad')?'none':'';
 
   
   var renderMap={
