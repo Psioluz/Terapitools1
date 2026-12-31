@@ -4717,6 +4717,30 @@ async function _pacienteOcupadoEnFechaHora(pacNombre,fecha,hora,sesionIdExcluir)
     return otras.some(function(s){return s.id!==sesionIdExcluir&&ESTADOS_NO_OCUPAN.indexOf(s.estado)===-1;});
   }catch(e){console.error('[chequeo disponibilidad paciente]',e);return false;}
 }
+// Avisa (con opción de cancelar o continuar) si este paciente ya tiene un
+// paquete con el mismo nombre registrado HOY - para frenar el típico doble
+// clic/doble registro antes de que se cree el duplicado, no después.
+async function _avisoPaqueteDuplicadoHoy(pacNombre,nombrePaquete){
+  const dupHoy=(DB.programas||[]).filter(function(p){
+    return p.paciente_nombre===pacNombre&&p.paquete_nombre===nombrePaquete&&
+      p.estado!=='cancelado'&&p.created_at&&fechaLima(new Date(p.created_at))===today();
+  });
+  if(!dupHoy.length)return true;
+  return await pzConfirm('⚠️ Ya se registró hoy '+(dupHoy.length>1?'más de un':'un')+' "'+nombrePaquete+
+    '" para '+pacNombre+' (S/'+dupHoy[0].costo_total+', a las '+
+    horaLima(new Date(dupHoy[0].created_at))+'). ¿Seguro que quieres registrar otro paquete igual?','Posible paquete duplicado');
+}
+// Mismo propósito que la anterior, pero para un pago: mismo paciente, mismo
+// monto exacto, mismo día.
+async function _avisoPagoDuplicadoHoy(pacNombre,fecha,monto){
+  const dupHoy=(DB.pagos||[]).filter(function(p){
+    return p.pacId===pacNombre&&p.fecha===fecha&&Math.abs((parseFloat(p.monto)||0)-monto)<0.01;
+  });
+  if(!dupHoy.length)return true;
+  const detalle=dupHoy.map(function(p){return '· S/'+p.monto+' ('+(p.concepto||'-')+') a las '+(p.hora||'-');}).join('\n');
+  return await pzConfirm('⚠️ Ya hay '+dupHoy.length+' pago(s) de S/'+monto+' registrado(s) hoy para '+pacNombre+':\n'+detalle+
+    '\n\n¿Seguro que quieres registrar este pago de nuevo?','Posible pago duplicado');
+}
 async function generarSesionesRecurrentes(o){
   
   
@@ -5802,6 +5826,7 @@ async function guardarPaqueteFlujo(){
       const nombrePaqExcl=esInformeExclusivo?
         ('Informe Psicológico - Precio exclusivo ('+totalSesiones+' ses.)'):
         ('Precio exclusivo ('+totalSesiones+' ses.)');
+      if(!await _avisoPaqueteDuplicadoHoy(pac.nombre,nombrePaqExcl)){showToast('Registro cancelado','info');return;}
       const progRows=await sbPost('programas_paciente',{paciente_nombre:pac.nombre,sede:DB.sede,
         paquete_nombre:nombrePaqExcl,tipo:(esInformeExclusivo?'Informe':'paquete'),nro_sesiones_total:totalSesiones,
         costo_total:costoTotal,adelanto_acumulado:adelantoAcum,saldo:saldo,nro_cuotas:nroCuotas,
@@ -5830,6 +5855,7 @@ async function guardarPaqueteFlujo(){
       costoTotal=paq.costoTotal;totalSesiones=paq.nroSes;
       montoCuotaCatalogo=paq.montoCuota||null;
       adelantoAcum=adelanto;saldo=Math.max(0,costoTotal-adelanto);
+      if(!await _avisoPaqueteDuplicadoHoy(pac.nombre,paq.nombre)){showToast('Registro cancelado','info');return;}
       const progRows=await sbPost('programas_paciente',{paciente_nombre:pac.nombre,sede:DB.sede,
         paquete_nombre:paq.nombre,tipo:tipoRegistro,nro_sesiones_total:totalSesiones,
         costo_total:costoTotal,adelanto_acumulado:adelantoAcum,saldo:saldo,nro_cuotas:nroCuotas,
@@ -6344,6 +6370,7 @@ async function guardarSesion(){
       totalPaq=tipo==='paquete'&&paq?paq.nroSes:1;
       let progRow=null,ptRow=null,adelantoEfectivo=adelanto;
       if(tipo==='paquete'&&paq){
+        if(!await _avisoPaqueteDuplicadoHoy(pac.nombre,paq.nombre)){showToast('Registro cancelado','info');return;}
         const progRows=await sbPost('programas_paciente',{paciente_nombre:pac.nombre,sede:DB.sede,
           paquete_nombre:paq.nombre,tipo:'paquete',nro_sesiones_total:totalPaq,
           costo_total:costoTotal,adelanto_acumulado:adelanto,saldo:saldo,
@@ -7223,6 +7250,7 @@ async function _guardarPagoInterno(){
     showToast('❌ El paciente seleccionado ('+pac.nombre+') no coincide con la sesión que se está cobrando ('+sesPagada.pacId+'). Vuelve a abrir "Cobrar" desde la fila correcta.','error');
     return;
   }
+  if(!await _avisoPagoDuplicadoHoy(pac.nombre,fecha,monto)){showToast('Registro cancelado','info');return;}
   showToast('⏳ Registrando pago...');
   try{
     if(itemsPicker.length>=2){
